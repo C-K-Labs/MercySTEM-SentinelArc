@@ -1,0 +1,44 @@
+# ---- Build output ----
+# .NET
+[Bb]in/
+[Oo]bj/
+# Python bytecode
+__pycache__/
+*.py[cod]
+.pytest_cache/
+# PyInstaller (anchored so vendored wwwroot/lib/*/dist are not affected)
+/build/work/
+/dist/
+/simulator/build/
+/simulator/dist/
+
+# ---- Runtime / generated data (not for publication) ----
+IncidentReporter/IncidentReporter.db
+IncidentReporter/IncidentReporter.db-shm
+IncidentReporter/IncidentReporter.db-wal
+detection/block_log.json
+detection/ip_cache.json
+*.log
+
+# ---- Secrets ----
+.env
+*.pfx
+*.key
+
+# ---- Licensed third-party assets (not redistributable; see manual to obtain) ----
+# MaxMind GeoLite2 databases
+detection/GeoLite2-*.mmdb
+# Npcap installer (download from https://npcap.com)
+build/npcap-installer.exe
+
+# ---- Internal tooling / non-public folders ----
+.claude/
+reports/
+documents/
+trash/
+
+# ---- OS / IDE ----
+.vs/
+.DS_Store
+Thumbs.db
+*.user

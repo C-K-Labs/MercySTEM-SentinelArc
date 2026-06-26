@@ -1,0 +1,114 @@
+@page
+@model IncidentReporter.Pages.DdosAttacks.IndexModel
+
+@{
+    ViewData["Title"] = "DDoS Attacks";
+}
+
+<h1>DDoS Attacks</h1>
+
+<p>
+    <a asp-page="Create">Create New</a>
+    <form method="post" asp-page-handler="DeleteAll"
+          style="display:inline"
+          onsubmit="return confirm('Delete all records?')">
+        <button type="submit"
+                style="margin-left:16px; color:#c00; background:none;
+                       border:1px solid #c00; border-radius:4px;
+                       padding:4px 10px; cursor:pointer; font-size:14px">
+            Clear All Records
+        </button>
+    </form>
+</p>
+<table class="table">
+    <thead>
+        <tr>
+            <th>@Html.DisplayNameFor(model => model.ApiDdosAttack[0].IP)</th>
+            <th>@Html.DisplayNameFor(model => model.ApiDdosAttack[0].Url)</th>
+            <th>@Html.DisplayNameFor(model => model.ApiDdosAttack[0].IncidentName)</th>
+            <th>@Html.DisplayNameFor(model => model.ApiDdosAttack[0].DateTime)</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+@foreach (var item in Model.ApiDdosAttack)
+{
+        <tr>
+            <td>@Html.DisplayFor(modelItem => item.IP)</td>
+            <td>@Html.DisplayFor(modelItem => item.Url)</td>
+            <td>@Html.DisplayFor(modelItem => item.IncidentName)</td>
+            <td>@Html.DisplayFor(modelItem => item.DateTime)</td>
+            <td>
+                <a asp-page="./Details" asp-route-id="@item.Id">Details</a> |
+                <a asp-page="./Delete" asp-route-id="@item.Id">Delete</a>
+            </td>
+        </tr>
+}
+    </tbody>
+</table>
+
+<script>
+(function () {
+    const tbody = document.querySelector('table tbody');
+    if (!tbody) return;
+    const rows = Array.from(tbody.querySelectorAll('tr'));
+    // Locate the IP column index from the header row
+    const headers = Array.from(
+        document.querySelectorAll('table thead th, table tr:first-child th'));
+    const ipIdx = headers.findIndex(
+        h => h.textContent.trim().toLowerCase() === 'ip');
+    if (ipIdx < 0) return;
+
+    // Find the DateTime column index
+    const dtIdx = headers.findIndex(
+        h => h.textContent.trim().toLowerCase().includes('date'));
+
+    // Sort newest first
+    if (dtIdx >= 0) {
+        rows.sort((a, b) => {
+            const ta = a.cells[dtIdx]
+                ? new Date(a.cells[dtIdx].textContent) : 0;
+            const tb = b.cells[dtIdx]
+                ? new Date(b.cells[dtIdx].textContent) : 0;
+            return tb - ta;
+        });
+    }
+
+    // Group rows by IP value
+    const groups = {};
+    rows.forEach(r => {
+        const cells = r.querySelectorAll('td');
+        const ip = (cells[ipIdx] && cells[ipIdx].textContent.trim()) || 'unknown';
+        if (!groups[ip]) groups[ip] = [];
+        groups[ip].push(r);
+    });
+
+    tbody.innerHTML = '';
+    Object.entries(groups).forEach(([ip, ipRows]) => {
+        const hdr = document.createElement('tr');
+        hdr.style.cssText = 'cursor:pointer;background:#f0f4ff;font-weight:600';
+        // Build the header with DOM/textContent so the IP value is inserted as
+        // text, never re-parsed as HTML (prevents stored DOM XSS from the IP field).
+        const tdMain = document.createElement('td');
+        tdMain.colSpan = ipRows[0].cells.length - 1;
+        tdMain.appendChild(document.createTextNode(ip + ' '));
+        const cnt = document.createElement('span');
+        cnt.style.cssText = 'color:#666;font-weight:400';
+        cnt.textContent = `(${ipRows.length} record${ipRows.length > 1 ? 's' : ''})`;
+        tdMain.appendChild(cnt);
+        const tdArrow = document.createElement('td');
+        tdArrow.style.textAlign = 'right';
+        tdArrow.innerHTML = '&#9660;';
+        hdr.appendChild(tdMain);
+        hdr.appendChild(tdArrow);
+        let open = false;
+        hdr.addEventListener('click', () => {
+            open = !open;
+            ipRows.forEach(r => r.style.display = open ? '' : 'none');
+            hdr.querySelector('td:last-child').innerHTML = open ? '&#9650;' : '&#9660;';
+        });
+        tbody.appendChild(hdr);
+        ipRows.forEach(r => { r.style.display = 'none'; tbody.appendChild(r); });
+    });
+})();
+</script>

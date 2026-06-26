@@ -1,0 +1,49 @@
+@page
+@model IncidentReporter.Pages.DdosAttacks.CreateModel
+
+@{
+    ViewData["Title"] = "Create";
+}
+
+<h1>Create</h1>
+
+<h4>DDoS Attack</h4>
+<hr />
+<div class="row">
+    <div class="col-md-4">
+        <form method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <div class="form-group">
+                <label asp-for="ApiDdosAttack.IP" class="control-label"></label>
+                <input asp-for="ApiDdosAttack.IP" class="form-control" />
+                <span asp-validation-for="ApiDdosAttack.IP" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="ApiDdosAttack.Url" class="control-label"></label>
+                <input asp-for="ApiDdosAttack.Url" class="form-control" />
+                <span asp-validation-for="ApiDdosAttack.Url" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="ApiDdosAttack.IncidentName" class="control-label"></label>
+                <input asp-for="ApiDdosAttack.IncidentName" class="form-control" />
+                <span asp-validation-for="ApiDdosAttack.IncidentName" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="ApiDdosAttack.DateTime" class="control-label"></label>
+                <input asp-for="ApiDdosAttack.DateTime" class="form-control" />
+                <span asp-validation-for="ApiDdosAttack.DateTime" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <input type="submit" value="Create" class="btn btn-primary" />
+            </div>
+        </form>
+    </div>
+</div>
+
+<div>
+    <a asp-page="Index">Back to List</a>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}

@@ -1,0 +1,8 @@
+# SentinelArc runtime dependencies (Python defensive stack).
+# Install: pip install -r requirements.txt
+flask
+flask-cors
+scapy
+PyQt5
+requests
+geoip2  # optional: local MaxMind GeoLite2 lookups (see manual to obtain the .mmdb files)

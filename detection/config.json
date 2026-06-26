@@ -1,0 +1,45 @@
+{
+    "whitelist": [],
+    "block_duration_seconds": 600,
+    "aspnet_endpoint": "http://localhost:5001/api/ddos",
+    "flask_port": 5000,
+    "mode": "internet",
+    "thresholds": {
+        "ICMP_FLOOD": 100,
+        "SYN_FLOOD": 100,
+        "UDP_FLOOD": 50,
+        "ACK_FLOOD": 200,
+        "RST_FLOOD": 100,
+        "HTTP_FLOOD": 50,
+        "PORT_SCAN": 15,
+        "LARGE_PACKET": 1400,
+        "CONN_SURGE": 50,
+        "IP_FRAG": 10
+    },
+    "thresholds_lab": {
+        "ICMP_FLOOD": 100,
+        "SYN_FLOOD": 100,
+        "UDP_FLOOD": 50,
+        "ACK_FLOOD": 200,
+        "RST_FLOOD": 100,
+        "HTTP_FLOOD": 50,
+        "PORT_SCAN": 15,
+        "LARGE_PACKET": 1400,
+        "LARGE_PACKET_COUNT": 1,
+        "CONN_SURGE": 50,
+        "IP_FRAG": 10
+    },
+    "thresholds_internet": {
+        "ICMP_FLOOD": 500,
+        "SYN_FLOOD": 1000,
+        "UDP_FLOOD": 500,
+        "ACK_FLOOD": 5000,
+        "RST_FLOOD": 500,
+        "HTTP_FLOOD": 200,
+        "PORT_SCAN": 15,
+        "LARGE_PACKET": 1400,
+        "LARGE_PACKET_COUNT": 100,
+        "CONN_SURGE": 200,
+        "IP_FRAG": 10
+    }
+}

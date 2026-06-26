@@ -1,0 +1,4 @@
+# Development/test dependencies.
+# Install: pip install -r requirements-dev.txt
+# Run tests: pytest tests
+pytest

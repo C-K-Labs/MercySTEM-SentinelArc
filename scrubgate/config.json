@@ -1,0 +1,30 @@
+{
+    "services": [
+        {
+            "name": "incident-reporter",
+            "listen_host": "0.0.0.0",
+            "listen_port": 8080,
+            "backend_host": "127.0.0.1",
+            "backend_port": 5001
+        }
+    ],
+    "detection_report_url": "http://127.0.0.1:5000/scrubgate/report",
+    "report_interval_sec": 2,
+    "window_sec": 5,
+    "idle_timeout_sec": 30,
+    "offender_cooldown_sec": 60,
+    "block_offenders": true,
+    "thresholds": {
+        "conn_rate_per_sec": 50,
+        "max_concurrent_per_src": 100,
+        "byte_rate_per_sec": 5000000,
+        "global_max_concurrent": 2000
+    },
+    "agent": {
+        "protected_port": 5001,
+        "scrubgate_ip": "127.0.0.1",
+        "control_port": 9994,
+        "watchdog_timeout_sec": 30,
+        "status_report_url": "http://127.0.0.1:5000/diversion/report"
+    }
+}

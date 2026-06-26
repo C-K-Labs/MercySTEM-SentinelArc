@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SentinelArc Cyber Range Simulator</title>
+<style>
+/* ============================================================================
+   SentinelArc Cyber Range Simulator  --  fully self-contained, no external deps
+   Three internal windows (Attacker / Client / Server) on a simulated desktop.
+   All behaviour is button-driven and simulated; no real network traffic.
+   ============================================================================ */
+:root{
+  --sa-void:#07101e; --sa-panel:#0b1624; --sa-header:#090f1c;
+  --sa-border:rgba(110,165,210,0.16); --sa-accent:#c8e0f4; --sa-sky:#5ba8d9;
+  --sa-glow:#3a7bd5; --sa-text:#cce5f8; --sa-muted:#3a5a78; --sa-dim:#1e3040;
+  --sa-danger:#e05a5a; --sa-success:#42c896; --sa-warning:#f0a840; --sa-counter:#c87be0;
+  --atk-red:#ff4d4d; --atk-bg:#1a0a0c; --atk-panel:#23090c;
+  --mono:'Consolas','JetBrains Mono','Courier New',monospace;
+  --sans:'Segoe UI','Space Grotesk',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;width:100%;overflow:hidden;background:#05080f;font-family:var(--sans);color:var(--sa-text)}
+
+/* ---- Desktop ---- */
+#desktop{position:fixed;inset:0;overflow:hidden;
+  background:
+    radial-gradient(1200px 800px at 70% -10%,rgba(58,123,213,0.10),transparent 60%),
+    radial-gradient(900px 700px at 10% 110%,rgba(200,123,224,0.07),transparent 60%),
+    #05080f;}
+#desktop::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.5;
+  background-image:
+   radial-gradient(1px 1px at 15% 20%,rgba(200,224,244,0.30) 0,transparent 100%),
+   radial-gradient(1px 1px at 60% 10%,rgba(200,224,244,0.22) 0,transparent 100%),
+   radial-gradient(1.5px 1.5px at 80% 35%,rgba(200,224,244,0.28) 0,transparent 100%),
+   radial-gradient(1px 1px at 30% 60%,rgba(200,224,244,0.18) 0,transparent 100%),
+   radial-gradient(1px 1px at 90% 70%,rgba(200,224,244,0.22) 0,transparent 100%),
+   radial-gradient(1.5px 1.5px at 5% 90%,rgba(200,224,244,0.26) 0,transparent 100%);}
+
+/* ---- Top system bar ---- */
+#sysbar{position:absolute;top:0;left:0;right:0;height:34px;z-index:5000;
+  background:rgba(9,15,28,0.92);border-bottom:1px solid var(--sa-border);
+  display:flex;align-items:center;gap:14px;padding:0 14px;backdrop-filter:blur(6px)}
+#sysbar .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
+#sysbar .brand .w2{color:var(--sa-sky)}
+#sysbar .tag{font-family:var(--mono);font-size:10px;color:var(--sa-muted);text-transform:uppercase;letter-spacing:.08em}
+#sysbar .spacer{flex:1}
+#sysbar .phase{font-family:var(--mono);font-size:11px;color:var(--sa-muted)}
+#sysbar .phase b{color:var(--sa-sky)}
+#sysbar .clock{font-family:var(--mono);font-size:12px;color:var(--sa-muted)}
+
+/* ---- Taskbar / launcher ---- */
+#taskbar{position:absolute;bottom:0;left:0;right:0;height:48px;z-index:5000;
+  background:rgba(9,15,28,0.95);border-top:1px solid var(--sa-border);
+  display:flex;align-items:center;gap:8px;padding:0 12px;backdrop-filter:blur(6px)}
+.tb-btn{display:flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:7px;
+  border:1px solid var(--sa-border);background:var(--sa-panel);color:var(--sa-text);
+  font-family:var(--sans);font-size:12px;cursor:pointer;transition:border-color .15s,background .15s}
+.tb-btn:hover{border-color:var(--sa-sky);background:rgba(91,168,217,0.10)}
+.tb-btn.active{border-color:var(--sa-sky);background:rgba(91,168,217,0.16)}
+.tb-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.tb-dot.atk{background:var(--atk-red)} .tb-dot.cli{background:var(--sa-sky)} .tb-dot.srv{background:var(--sa-success)}
+.tb-dot.tm{background:var(--sa-warning)}
+.tb-sep{width:1px;height:24px;background:var(--sa-border);margin:0 4px}
+.tb-action{height:34px;padding:0 14px;border-radius:7px;border:1px solid var(--sa-sky);
+  background:rgba(91,168,217,0.12);color:var(--sa-sky);font-size:12px;cursor:pointer;font-family:var(--sans)}
+.tb-action:hover{background:rgba(91,168,217,0.22)}
+.tb-action.danger{border-color:var(--atk-red);color:var(--atk-red);background:rgba(255,77,77,0.10)}
+.tb-action.danger:hover{background:rgba(255,77,77,0.20)}
+.tb-spacer{flex:1}
+.tb-hint{font-family:var(--mono);font-size:10px;color:var(--sa-muted)}
+
+/* ---- Windows ---- */
+.win{position:absolute;z-index:100;display:flex;flex-direction:column;
+  background:var(--sa-void);border:1px solid var(--sa-border);border-radius:9px;
+  box-shadow:0 18px 50px rgba(0,0,0,0.55);overflow:hidden;min-width:340px;min-height:220px}
+.win.atk{border-color:rgba(255,77,77,0.4)}
+.win.focused{box-shadow:0 22px 60px rgba(0,0,0,0.7),0 0 0 1px var(--sa-sky)}
+.win.atk.focused{box-shadow:0 22px 60px rgba(0,0,0,0.7),0 0 0 1px var(--atk-red)}
+.win-head{height:34px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 10px;cursor:move;
+  background:var(--sa-header);border-bottom:1px solid var(--sa-border);user-select:none}
+.win.atk .win-head{background:#150406;border-bottom-color:rgba(255,77,77,0.3)}
+.win-title{font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px;flex:1}
+.win-title .role{font-family:var(--mono);font-size:10px;color:var(--sa-muted);font-weight:400}
+.win-ctrls{display:flex;gap:6px}
+.win-ctrl{width:13px;height:13px;border-radius:50%;cursor:pointer;border:none}
+.win-ctrl.min{background:#f0a840} .win-ctrl.max{background:#42c896} .win-ctrl.close{background:#e05a5a}
+.win-body{flex:1;overflow:hidden;position:relative}
+.win-resize{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;z-index:10}
+.win-resize::after{content:'';position:absolute;right:3px;bottom:3px;width:7px;height:7px;
+  border-right:2px solid var(--sa-muted);border-bottom:2px solid var(--sa-muted)}
+
+/* ============ Dashboard (Client / Server) ============ */
+.dash{display:flex;flex-direction:column;height:100%;background:var(--sa-void)}
+.dash-head{flex-shrink:0;background:var(--sa-header);border-bottom:1px solid var(--sa-border);
+  padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.svc-pills{display:flex;gap:5px;flex-wrap:wrap}
+.svc-pill{display:flex;align-items:center;gap:5px;background:var(--sa-panel);border:1px solid var(--sa-border);
+  border-radius:20px;padding:2px 9px;font-size:10px;color:var(--sa-muted)}
+.svc-dot{width:6px;height:6px;border-radius:50%;background:var(--sa-muted)}
+.svc-dot.ok{background:var(--sa-success)} .svc-dot.err{background:var(--sa-danger)}
+.mode-pill{background:var(--sa-panel);border:1px solid var(--sa-border);border-radius:20px;
+  padding:2px 10px;font-size:10px;color:var(--sa-muted);font-family:var(--mono)}
+.mode-pill .active-mode{color:var(--sa-sky)}
+.dash-nav{flex-shrink:0;background:var(--sa-header);border-bottom:1px solid var(--sa-border);display:flex;flex-wrap:wrap}
+.dash-nav::-webkit-scrollbar{height:0}
+.nav-tab{padding:6px 9px;font-size:11px;color:var(--sa-muted);border:none;background:none;cursor:pointer;
+  border-bottom:2px solid transparent;white-space:nowrap;font-family:var(--sans);flex:0 0 auto}
+.nav-tab.active{color:var(--sa-accent);border-bottom-color:var(--sa-sky)}
+.nav-tab:hover:not(.active){color:var(--sa-text)}
+.dash-content{flex:1;overflow-y:auto;overflow-x:hidden;padding:12px;background:var(--sa-void)}
+.tab-panel{display:none} .tab-panel.active{display:block}
+
+.card{background:var(--sa-panel);border:1px solid var(--sa-border);border-radius:8px;padding:12px 14px;margin-bottom:10px}
+.card-title{font-size:10px;font-weight:600;color:var(--sa-muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:9px}
+.metric-row{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:10px}
+.metric-card{background:var(--sa-panel);border:1px solid var(--sa-border);border-radius:8px;padding:11px 12px}
+.metric-val{font-family:var(--mono);font-size:23px;font-weight:500;line-height:1}
+.metric-label{font-family:var(--mono);font-size:8px;text-transform:uppercase;letter-spacing:.08em;color:var(--sa-muted);margin-top:7px}
+.metric-bar{height:3px;border-radius:2px;margin-top:6px;background:var(--sa-dim)}
+.metric-bar-fill{height:3px;border-radius:2px;transition:width .3s}
+.two-col{display:grid;grid-template-columns:58% 42%;gap:10px;margin-bottom:10px}
+.panel-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.panel-header-title{font-size:11px;font-weight:600;color:var(--sa-accent)}
+.log-area{font-family:var(--mono);font-size:11px;height:210px;overflow-y:auto;padding:4px 0}
+.log-line{padding:1px 0;line-height:1.5;white-space:pre-wrap;word-break:break-all}
+.log-ts{color:var(--sa-muted);font-size:10px}
+.log-INFO{color:#4a9ece} .log-ALERT{color:var(--sa-danger)} .log-DEFENSE{color:var(--sa-sky)}
+.log-COUNTER{color:var(--sa-warning)} .log-BLOCK{color:var(--sa-success)} .log-SYNC{color:var(--sa-counter)}
+.node-item{display:flex;align-items:center;gap:7px;padding:5px 0;border-bottom:1px solid var(--sa-border);font-size:11px}
+.node-item:last-child{border-bottom:none}
+.node-dot{width:7px;height:7px;border-radius:50%}
+.node-dot.online{background:var(--sa-success)} .node-dot.offline{background:var(--sa-danger)}
+.node-note{font-size:9px;color:var(--sa-dim);margin-top:7px;font-family:var(--mono)}
+.action-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.action-btn{background:var(--sa-panel);border:1px solid var(--sa-border);border-radius:6px;padding:10px;cursor:pointer;
+  color:var(--sa-text);font-size:12px;display:flex;flex-direction:column;align-items:center;gap:5px}
+.action-btn:hover{border-color:var(--sa-sky);background:rgba(91,168,217,0.08)}
+.ca-banner{background:rgba(224,90,90,0.10);border:1px solid var(--sa-danger);border-radius:6px;
+  padding:9px 13px;margin-bottom:11px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ca-banner-text{font-size:12px;color:var(--sa-danger);font-weight:500}
+.ca-banner-btn{background:rgba(224,90,90,0.18);border:1px solid var(--sa-danger);color:var(--sa-danger);
+  border-radius:5px;padding:4px 12px;cursor:pointer;font-size:11px}
+.sa-table-wrap{border:1px solid var(--sa-border);border-radius:6px;overflow:hidden;margin-bottom:10px}
+.sa-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+.sa-table th{background:rgba(91,168,217,0.06);color:var(--sa-muted);font-size:9px;text-transform:uppercase;
+  letter-spacing:.07em;padding:7px 9px;text-align:left;border-bottom:1px solid var(--sa-border)}
+.sa-table td{padding:6px 9px;color:var(--sa-text);border-bottom:1px solid rgba(110,165,210,0.08)}
+.sa-table tr:last-child td{border-bottom:none}
+.sa-table tbody tr:hover td{background:rgba(91,168,217,0.04)}
+.tr-SYN_FLOOD td:first-child,.tr-CONN_SURGE td:first-child{border-left:3px solid var(--sa-danger)}
+.tr-SYN_FLOOD,.tr-CONN_SURGE{background:rgba(224,90,90,0.05)}
+.tr-UDP_FLOOD td:first-child,.tr-ICMP_FLOOD td:first-child{border-left:3px solid var(--sa-warning)}
+.tr-UDP_FLOOD,.tr-ICMP_FLOOD{background:rgba(240,168,64,0.05)}
+.tr-PORT_SCAN td:first-child,.tr-HTTP_FLOOD td:first-child{border-left:3px solid #c87be0}
+.tr-PORT_SCAN,.tr-HTTP_FLOOD{background:rgba(200,123,224,0.05)}
+.tr-LARGE_PACKET td:first-child{border-left:3px solid var(--sa-muted)}
+.tr-BLOCKED td:first-child{border-left:3px solid var(--sa-success)} .tr-BLOCKED{background:rgba(66,200,150,0.05)}
+.sa-btn{background:var(--sa-panel);border:1px solid var(--sa-border);color:var(--sa-muted);border-radius:5px;
+  padding:4px 11px;cursor:pointer;font-size:11px;font-family:var(--sans)}
+.sa-btn:hover{border-color:var(--sa-sky);color:var(--sa-text)}
+.sa-btn.danger{border-color:var(--sa-danger);color:var(--sa-danger)}
+.sa-btn.danger:hover{background:rgba(224,90,90,0.1)}
+.sa-btn.primary{border-color:var(--sa-sky);color:var(--sa-sky)}
+.sa-btn.primary:hover{background:rgba(91,168,217,0.1)}
+.input-row{display:flex;gap:7px;margin-bottom:10px;align-items:center}
+.sa-input{background:var(--sa-panel);border:1px solid var(--sa-border);color:var(--sa-text);border-radius:5px;
+  padding:6px 9px;font-family:var(--mono);font-size:12px;outline:none;flex:1}
+.sa-input:focus{border-color:var(--sa-sky)}
+.chart-wrap{position:relative;height:150px}
+.scrub-grid{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+.scrub-cell{flex:1;min-width:100px;text-align:center;padding:10px;border-radius:6px}
+.scrub-cell .lbl{font-size:10px;color:var(--sa-muted)}
+.scrub-cell .v{font-family:var(--mono);font-size:18px;margin-top:3px}
+/* ---- Geo-origin map ---- */
+.geo-map{position:relative;width:100%;border-radius:6px;overflow:hidden;
+  background:radial-gradient(circle at 32% 34%,#0e2438,#081320);border:1px solid var(--sa-border)}
+.geo-map svg{display:block;width:100%;height:auto}
+.geo-grid line{stroke:rgba(110,165,210,0.12);stroke-width:1}
+.geo-land path{fill:rgba(91,168,217,0.10);stroke:rgba(91,168,217,0.32);stroke-width:1}
+.geo-cross{stroke:rgba(224,90,90,0.55);stroke-width:1.5}
+.geo-pin-grp{opacity:0;transition:opacity .4s}
+.geo-map.geo-active .geo-pin-grp{opacity:1}
+.geo-label{fill:var(--sa-accent);font-family:var(--mono);font-size:15px}
+.geo-meta{font-family:var(--mono);font-size:11px;color:var(--sa-muted);margin-top:7px}
+.geo-meta b{color:var(--sa-danger)}
+.ca-statusbar{padding:10px 16px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.05em;margin-bottom:14px;text-align:center}
+.ca-active{background:rgba(255,60,60,0.15);border:1px solid rgba(255,60,60,0.4);color:#ff6b6b}
+.ca-idle{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);color:#888}
+.ca-section{margin-bottom:18px}
+.ca-section-title{font-size:10px;font-weight:700;letter-spacing:.1em;color:#666;margin-bottom:7px;text-transform:uppercase}
+.ca-note{font-size:10px;color:#999;margin-bottom:7px;padding:5px 9px;background:rgba(255,200,0,0.07);
+  border-left:2px solid rgba(255,200,0,0.4);border-radius:0 4px 4px 0}
+.ca-btn{padding:3px 9px;border-radius:4px;font-size:10px;font-weight:600;cursor:pointer;border:none}
+.ca-btn-stop{background:rgba(255,60,60,0.12);border:1px solid rgba(255,60,60,0.3);color:#ff6b6b}
+.ca-btn-stop:hover{background:rgba(255,60,60,0.25)}
+.ca-btn-reattack{background:rgba(0,180,120,0.15);border:1px solid rgba(0,180,120,0.35);color:#4ecdc4}
+
+/* ---- Counter-attack modal (inside server window) ---- */
+.modal-overlay{position:absolute;inset:0;background:rgba(7,16,30,0.92);z-index:400;display:flex;align-items:center;justify-content:center;padding:14px}
+.modal-card{background:var(--sa-panel);border:2px solid var(--sa-danger);border-radius:10px;padding:22px 24px;max-width:380px;width:100%}
+.modal-title{font-size:16px;font-weight:600;display:flex;align-items:center;gap:9px;margin-bottom:13px}
+.modal-ip{font-family:var(--mono);font-size:20px;color:var(--sa-danger);margin-bottom:5px}
+.modal-sub{font-size:11px;color:var(--sa-muted);margin-bottom:3px;font-family:var(--mono)}
+.modal-divider{border:none;border-top:1px solid var(--sa-border);margin:12px 0}
+.modal-cd-bar{height:4px;background:var(--sa-dim);border-radius:2px;margin-bottom:5px}
+.modal-cd-fill{height:4px;border-radius:2px;background:var(--sa-danger);transition:width .9s linear}
+.modal-cd-label{font-size:10px;color:var(--sa-danger);font-family:var(--mono);margin-bottom:12px}
+.modal-actions{display:flex;gap:9px;margin-bottom:12px}
+.modal-btn-exec{flex:1;padding:9px;border-radius:6px;border:1px solid var(--sa-danger);
+  background:rgba(224,90,90,0.15);color:var(--sa-danger);cursor:pointer;font-size:12px;font-weight:500;font-family:var(--sans)}
+.modal-btn-deny{flex:1;padding:9px;border-radius:6px;border:1px solid var(--sa-border);
+  background:var(--sa-panel);color:var(--sa-muted);cursor:pointer;font-size:12px;font-family:var(--sans)}
+.modal-footer{font-size:10px;color:var(--sa-dim);text-align:center}
+
+/* ---- Toasts (per window) ---- */
+.toast-area{position:absolute;bottom:12px;right:12px;z-index:350;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+.toast{background:var(--sa-panel);border:1px solid var(--sa-border);border-radius:6px;padding:8px 13px;font-size:12px;color:var(--sa-text);max-width:260px;animation:toast-in .2s ease}
+.toast.block{border-left:3px solid var(--sa-danger)} .toast.unblock{border-left:3px solid var(--sa-success)}
+.toast.node{border-left:3px solid var(--sa-sky)} .toast.counter{border-left:3px solid var(--sa-counter)}
+.toast.info{border-left:3px solid var(--sa-muted)}
+@keyframes toast-in{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+
+/* ============ Attacker window ============ */
+.atk-wrap{height:100%;display:flex;flex-direction:column;background:var(--atk-bg);color:#ffd9d9}
+.atk-top{flex-shrink:0;padding:10px 12px;border-bottom:1px solid rgba(255,77,77,0.25);background:#150406}
+.atk-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--atk-red)}
+.atk-sub{font-family:var(--mono);font-size:10px;color:#a86a6a;margin-top:3px}
+.atk-body{flex:1;overflow-y:auto;padding:12px}
+.atk-panel{background:var(--atk-panel);border:1px solid rgba(255,77,77,0.25);border-radius:8px;padding:11px 13px;margin-bottom:10px}
+.atk-panel .t{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#c87b7b;margin-bottom:8px;font-weight:600}
+.atk-field{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.atk-field label{font-size:11px;color:#d9a;width:78px;flex-shrink:0}
+.atk-input{background:#0e0405;border:1px solid rgba(255,77,77,0.3);color:#ffd9d9;border-radius:5px;
+  padding:6px 9px;font-family:var(--mono);font-size:12px;outline:none;flex:1}
+.vec-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.vec{display:flex;align-items:center;gap:6px;background:#0e0405;border:1px solid rgba(255,77,77,0.25);
+  border-radius:5px;padding:6px 8px;font-family:var(--mono);font-size:11px;cursor:pointer;color:#e0b0b0}
+.vec.on{border-color:var(--atk-red);background:rgba(255,77,77,0.12);color:#ffd9d9}
+.vec .vd{width:7px;height:7px;border-radius:50%;background:#5a2a2a}
+.vec.on .vd{background:var(--atk-red)}
+.atk-btns{display:flex;gap:8px;margin-bottom:10px}
+.atk-launch{flex:1;padding:11px;border-radius:7px;border:1px solid var(--atk-red);background:rgba(255,77,77,0.18);
+  color:#ff8080;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--sans);letter-spacing:.03em}
+.atk-launch:hover{background:rgba(255,77,77,0.30)}
+.atk-launch:disabled{opacity:.4;cursor:not-allowed}
+.atk-stop{flex:1;padding:11px;border-radius:7px;border:1px solid #888;background:#1a1416;color:#bbb;font-size:13px;cursor:pointer;font-family:var(--sans)}
+.atk-stop:hover{border-color:#fff;color:#fff}
+.atk-stop:disabled{opacity:.4;cursor:not-allowed}
+.atk-console{background:#070203;border:1px solid rgba(255,77,77,0.2);border-radius:6px;padding:9px;
+  font-family:var(--mono);font-size:11px;height:180px;overflow-y:auto;line-height:1.55}
+.atk-console .l-cyan{color:#5fd8d8} .atk-console .l-yellow{color:#f0c040} .atk-console .l-green{color:#6fd86f}
+.atk-console .l-red{color:#ff6b6b} .atk-console .l-dim{color:#9a6a6a} .atk-console .l-white{color:#e8d8d8}
+.atk-meters{display:flex;gap:10px;margin-bottom:10px}
+.atk-meter{flex:1;background:#0e0405;border:1px solid rgba(255,77,77,0.2);border-radius:6px;padding:9px;text-align:center}
+.atk-meter .lbl{font-size:9px;color:#a86a6a;text-transform:uppercase;letter-spacing:.06em}
+.atk-meter .v{font-family:var(--mono);font-size:18px;margin-top:3px}
+.atk-banner{display:none;margin-bottom:10px;padding:9px 12px;border-radius:6px;border:1px solid var(--atk-red);
+  background:rgba(255,77,77,0.15);color:#ff9a9a;font-size:11px;font-family:var(--mono);text-align:center}
+
+/* ============ Task Manager window ============ */
+.tm-wrap{height:100%;display:flex;flex-direction:column;background:#0a0f15;color:#d8e2ea}
+.tm-head{flex-shrink:0;padding:8px 12px;border-bottom:1px solid #243240;font-size:12px;font-weight:600;
+  display:flex;align-items:center;justify-content:space-between}
+.tm-head .who{font-family:var(--mono);font-size:10px;color:#6a8aa8}
+.tm-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:11px}
+.tm-row{display:flex;align-items:center;gap:10px}
+.tm-row .name{width:120px;flex-shrink:0;font-size:12px;color:#9ab}
+.tm-bar{flex:1;height:9px;border-radius:5px;background:#16202c;overflow:hidden}
+.tm-bar-fill{height:100%;border-radius:5px;transition:width .35s}
+.tm-row .pct{width:58px;text-align:right;font-family:var(--mono);font-size:12px}
+.tm-graph{background:#070b11;border:1px solid #1c2733;border-radius:7px;padding:8px}
+.tm-graph .gt{font-size:10px;color:#6a8aa8;margin-bottom:5px;display:flex;justify-content:space-between}
+.tm-graph .gt b{font-family:var(--mono)}
+.tm-procs{border:1px solid #1c2733;border-radius:7px;overflow:hidden}
+.tm-procs table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+.tm-procs th{text-align:left;padding:6px 9px;color:#6a8aa8;font-size:9px;text-transform:uppercase;background:#0d141c;border-bottom:1px solid #1c2733}
+.tm-procs td{padding:5px 9px;border-bottom:1px solid #131c26;color:#cdd}
+.tm-procs tr:last-child td{border-bottom:none}
+.tm-status{font-family:var(--mono);font-size:11px;padding:7px 10px;border-radius:6px;text-align:center}
+.tm-ok{background:rgba(66,200,150,0.10);color:var(--sa-success);border:1px solid rgba(66,200,150,0.3)}
+.tm-crit{background:rgba(224,90,90,0.12);color:var(--sa-danger);border:1px solid rgba(224,90,90,0.4)}
+
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--sa-dim);border-radius:3px}
+
+/* Intro overlay */
+#intro{position:absolute;inset:0;z-index:9000;background:rgba(5,8,15,0.96);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+#intro .box{max-width:560px;background:var(--sa-panel);border:1px solid var(--sa-border);border-radius:12px;padding:28px 30px}
+#intro h1{font-size:20px;margin-bottom:4px} #intro h1 .w2{color:var(--sa-sky)}
+#intro .sub{font-family:var(--mono);font-size:11px;color:var(--sa-muted);margin-bottom:16px;text-transform:uppercase;letter-spacing:.08em}
+#intro ol{margin:0 0 18px 18px;font-size:13px;line-height:1.8;color:var(--sa-text)}
+#intro ol b{color:var(--sa-sky)}
+#intro .start{width:100%;padding:12px;border-radius:8px;border:1px solid var(--sa-sky);background:rgba(91,168,217,0.14);color:var(--sa-sky);font-size:14px;cursor:pointer;font-family:var(--sans)}
+#intro .start:hover{background:rgba(91,168,217,0.24)}
+#intro .note{font-size:10px;color:var(--sa-dim);margin-top:12px;text-align:center}
+</style>
+</head>
+<body>
+<div id="desktop">
+
+  <!-- SYSTEM BAR -->
+  <div id="sysbar">
+    <div class="brand"><span>Sentinel</span><span class="w2">Arc</span> <span class="tag">Cyber Range Simulator</span></div>
+    <div class="spacer"></div>
+    <div class="phase">SCENARIO: <b id="phase-label">IDLE</b></div>
+    <div class="clock" id="clock">00:00:00</div>
+  </div>
+
+  <!-- WINDOWS injected by JS -->
+
+  <!-- TASKBAR -->
+  <div id="taskbar">
+    <button class="tb-btn" id="tb-atk" onclick="WM.toggle('atk')"><span class="tb-dot atk"></span>Attacker</button>
+    <button class="tb-btn" id="tb-cli" onclick="WM.toggle('cli')"><span class="tb-dot cli"></span>Client</button>
+    <button class="tb-btn" id="tb-srv" onclick="WM.toggle('srv')"><span class="tb-dot srv"></span>Server</button>
+    <button class="tb-btn" id="tb-tm" onclick="WM.toggle('tm')"><span class="tb-dot tm"></span>Task Manager</button>
+    <div class="tb-sep"></div>
+    <button class="tb-action" onclick="WM.tile()">Tile Windows</button>
+    <button class="tb-action" onclick="SIM.autoDemo()" id="btn-demo">Auto Demo</button>
+    <button class="tb-action danger" onclick="SIM.reset()">Reset</button>
+    <div class="tb-spacer"></div>
+    <div class="tb-hint">Authorized research simulation — no real traffic is generated</div>
+  </div>
+
+  <!-- INTRO -->
+  <div id="intro">
+    <div class="box">
+      <h1>Sentinel<span class="w2">Arc</span> Cyber Range Simulator</h1>
+      <div class="sub">DDoS Attack / Detection / Defense / Counter-measure walkthrough</div>
+      <ol>
+        <li><b>Attacker</b> window launches a multi-vector DoS (the 6 vectors from DOSV3).</li>
+        <li><b>Client</b> (protected node) detects, auto-blocks, scrubs and tarpits — no manual action.</li>
+        <li><b>Server</b> (host / C2) logs the incident and asks you to authorize a counter-attack.</li>
+        <li>Counter-attack floods the attacker; watch its <b>Task Manager</b> Ethernet usage spike.</li>
+      </ol>
+      <button class="start" onclick="document.getElementById('intro').style.display='none'">Enter Simulator</button>
+      <div class="note">Everything here is simulated client-side for presentation. No packets are sent.</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+/* ===========================================================================
+   1. Network identities  (clientIP matches DOSV3.txt default target)
+   =========================================================================== */
+const NET = {
+  attacker: '203.0.113.45',     // public source IP (TEST-NET-3 doc range; geolocatable)
+  client:   '192.168.12.198',   // the protected node = DOSV3 $target
+  server:   '192.168.12.10'
+};
+// Public-IP geolocation (illustrative demo data). Private/LAN sources are not
+// geolocated; a public source IP is mapped from the capture tap and pinned.
+const GEO = {
+  origin:{ ip:'203.0.113.45', city:'California, US', lon:-119.4, lat:36.7 }
+};
+const VECTORS = [
+  {k:'HTTP', desc:'HTTP/S request flood',       types:['HTTP_FLOOD','CONN_SURGE'], proto:'TCP'},
+  {k:'TCP',  desc:'TCP connect + data flood',   types:['SYN_FLOOD','PORT_SCAN'],   proto:'TCP'},
+  {k:'SMB',  desc:'SMB/RPC/NetBIOS flood',      types:['CONN_SURGE','LARGE_PACKET'],proto:'TCP'},
+  {k:'ICMP', desc:'ICMP echo flood (65500B)',   types:['ICMP_FLOOD','LARGE_PACKET'],proto:'ICMP'},
+  {k:'UDP',  desc:'UDP datagram flood (65507B)',types:['UDP_FLOOD','LARGE_PACKET'], proto:'UDP'},
+  {k:'HOLD', desc:'Connection keep-alive drain',types:['CONN_SURGE','SYN_FLOOD'],   proto:'TCP'}
+];
+const ATTACK_PORTS = [80,443,445,139,135,3389,22,8080,8443,21,25,3306,1433,5432,6379];
+
+/* ===========================================================================
+   2. Window Manager
+   =========================================================================== */
+const WM = {
+  wins:{}, z:100, focused:null,
+  register(id,el){ this.wins[id]={el,visible:true}; },
+  focus(id){
+    const w=this.wins[id]; if(!w)return;
+    this.z++; w.el.style.zIndex=this.z;
+    Object.values(this.wins).forEach(x=>x.el.classList.remove('focused'));
+    w.el.classList.add('focused'); this.focused=id; this._syncTabs();
+  },
+  show(id){ const w=this.wins[id]; if(!w)return; w.el.style.display='flex'; w.visible=true; this.focus(id); },
+  hide(id){ const w=this.wins[id]; if(!w)return; w.el.style.display='none'; w.visible=false; this._syncTabs(); },
+  toggle(id){ const w=this.wins[id]; if(!w)return; if(w.visible && this.focused===id){ this.hide(id);} else { this.show(id);} },
+  _syncTabs(){
+    [['atk','tb-atk'],['cli','tb-cli'],['srv','tb-srv'],['tm','tb-tm']].forEach(([id,btn])=>{
+      const b=document.getElementById(btn); if(!b)return;
+      b.classList.toggle('active', this.wins[id] && this.wins[id].visible);
+    });
+  },
+  tile(){
+    const top=40, bottom=56, W=window.innerWidth, H=window.innerHeight;
+    const gap=8, avail=W-gap*4, cw=Math.floor(avail/3), ch=H-top-bottom-gap*2;
+    const layout={ atk:[gap,top], cli:[gap*2+cw,top], srv:[gap*3+cw*2,top] };
+    ['atk','cli','srv'].forEach(id=>{
+      const w=this.wins[id]; if(!w)return; w.el.style.display='flex'; w.visible=true;
+      w.el.style.left=layout[id][0]+'px'; w.el.style.top=layout[id][1]+'px';
+      w.el.style.width=cw+'px'; w.el.style.height=ch+'px';
+    });
+    // task manager floats over attacker, hidden until counter-attack
+    const tm=this.wins.tm;
+    if(tm){ tm.el.style.left=(gap+30)+'px'; tm.el.style.top=(top+40)+'px';
+            tm.el.style.width=Math.min(420,cw+90)+'px'; tm.el.style.height='320px'; }
+    this._syncTabs();
+  },
+  makeDraggable(el,handle){
+    let ox=0,oy=0,drag=false;
+    handle.addEventListener('mousedown',e=>{
+      if(e.target.classList.contains('win-ctrl'))return;
+      drag=true; ox=e.clientX-el.offsetLeft; oy=e.clientY-el.offsetTop;
+      WM.focus(el.dataset.win); e.preventDefault();
+    });
+    document.addEventListener('mousemove',e=>{
+      if(!drag)return;
+      let nx=e.clientX-ox, ny=e.clientY-oy;
+      nx=Math.max(0,Math.min(nx,window.innerWidth-120));
+      ny=Math.max(34,Math.min(ny,window.innerHeight-90));
+      el.style.left=nx+'px'; el.style.top=ny+'px';
+    });
+    document.addEventListener('mouseup',()=>drag=false);
+  },
+  makeResizable(el,grip){
+    let drag=false,sx=0,sy=0,sw=0,sh=0;
+    grip.addEventListener('mousedown',e=>{ drag=true; sx=e.clientX;sy=e.clientY;
+      sw=el.offsetWidth;sh=el.offsetHeight; WM.focus(el.dataset.win); e.preventDefault();e.stopPropagation();});
+    document.addEventListener('mousemove',e=>{ if(!drag)return;
+      el.style.width=Math.max(340,sw+e.clientX-sx)+'px';
+      el.style.height=Math.max(220,sh+e.clientY-sy)+'px'; });
+    document.addEventListener('mouseup',()=>drag=false);
+  }
+};
+
+function makeWindow(id,cls,title,role,bodyHTML){
+  const el=document.createElement('div');
+  el.className='win '+cls; el.dataset.win=id;
+  el.innerHTML=`
+    <div class="win-head">
+      <div class="win-title">${title} <span class="role">${role}</span></div>
+      <div class="win-ctrls">
+        <button class="win-ctrl min" title="minimize" onclick="WM.hide('${id}')"></button>
+        <button class="win-ctrl max" title="tile" onclick="WM.tile()"></button>
+        <button class="win-ctrl close" title="hide" onclick="WM.hide('${id}')"></button>
+      </div>
+    </div>
+    <div class="win-body">${bodyHTML}<div class="win-resize"></div></div>`;
+  document.getElementById('desktop').appendChild(el);
+  WM.register(id,el);
+  el.addEventListener('mousedown',()=>WM.focus(id));
+  WM.makeDraggable(el, el.querySelector('.win-head'));
+  WM.makeResizable(el, el.querySelector('.win-resize'));
+  return el;
+}
+
+/* ===========================================================================
+   3. Dashboard template (used by both Client and Server windows)
+   =========================================================================== */
+function dashboardHTML(p, role){
+  // p = id prefix ('c' for client, 's' for server)
+  return `
+  <div class="dash">
+    <div class="dash-head">
+      <div class="svc-pills">
+        <div class="svc-pill"><div class="svc-dot ok" id="${p}-svc-detect"></div>Detection :5000</div>
+        <div class="svc-pill"><div class="svc-dot ok" id="${p}-svc-c2"></div>C2 :9999</div>
+        <div class="svc-pill"><div class="svc-dot ok" id="${p}-svc-rep"></div>Reporter :5001</div>
+        <div class="svc-pill"><div class="svc-dot" id="${p}-svc-nodes"></div><span id="${p}-svc-nodes-l">1 Node</span></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div class="mode-pill">Mode: <span class="active-mode">LAB</span></div>
+        <div class="mode-pill" style="color:var(--sa-sky)">${role}</div>
+      </div>
+    </div>
+    <div class="dash-nav" id="${p}-nav">
+      <button class="nav-tab active" data-tab="overview">Overview</button>
+      <button class="nav-tab" data-tab="traffic">Traffic</button>
+      <button class="nav-tab" data-tab="analytics">Analytics</button>
+      <button class="nav-tab" data-tab="firewall">Firewall</button>
+      <button class="nav-tab" data-tab="nodes">Nodes</button>
+      <button class="nav-tab" data-tab="blockhistory">Block History</button>
+      <button class="nav-tab" data-tab="counterattack">Counter-Attack</button>
+      ${p==='s'?'<button class="nav-tab" data-tab="reports">Reports</button>':''}
+    </div>
+    <div class="dash-content">
+
+      <!-- OVERVIEW -->
+      <div id="${p}-tab-overview" class="tab-panel active">
+        <div id="${p}-ca-banner" class="ca-banner" style="display:none">
+          <div class="ca-banner-text">!! Counter-attack confirmation required — <span id="${p}-ca-count">0</span> pending</div>
+          <button class="ca-banner-btn" onclick="SRV.openModal()">Review</button>
+        </div>
+        <div class="metric-row">
+          <div class="metric-card">
+            <div class="metric-val" id="${p}-m-threat" style="color:var(--sa-success)">CLEAR</div>
+            <div class="metric-bar"><div class="metric-bar-fill" id="${p}-m-threat-bar" style="width:5%;background:var(--sa-success)"></div></div>
+            <div class="metric-label">Threat Level</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val" id="${p}-m-packets" style="color:var(--sa-sky)">0</div>
+            <div class="metric-label" style="margin-top:18px">Packets Captured</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val" id="${p}-m-defense" style="color:var(--sa-success)">100.0%</div>
+            <div class="metric-bar"><div class="metric-bar-fill" id="${p}-m-defense-bar" style="width:100%;background:var(--sa-success)"></div></div>
+            <div class="metric-label">Defense Integrity</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val" id="${p}-m-blocks" style="color:var(--sa-success)">0</div>
+            <div class="metric-label" style="margin-top:18px">Active Blocks</div>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="card">
+            <div class="panel-header"><div class="panel-header-title">Live Feed</div></div>
+            <div class="log-area" id="${p}-live-log"></div>
+          </div>
+          <div class="card">
+            <div class="panel-header"><div class="panel-header-title">Connected Nodes</div></div>
+            <div id="${p}-nodes-list"></div>
+            <div class="node-note">Nodes auto-whitelisted on connect</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TRAFFIC -->
+      <div id="${p}-tab-traffic" class="tab-panel">
+        <div class="sa-table-wrap">
+          <table class="sa-table">
+            <thead><tr><th>Time</th><th>Source IP</th><th>Proto</th><th>Size</th><th>Threat</th><th>Status</th></tr></thead>
+            <tbody id="${p}-traffic-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ANALYTICS -->
+      <div id="${p}-tab-analytics" class="tab-panel">
+        <div class="card"><div class="card-title">Packets Per Second — last 60s</div>
+          <div class="chart-wrap"><canvas id="${p}-chart-pps"></canvas></div></div>
+        <div class="card"><div class="card-title">Attack Vector Breakdown</div>
+          <div id="${p}-vec-breakdown" style="font-family:var(--mono);font-size:11px"></div></div>
+      </div>
+
+      <!-- FIREWALL -->
+      <div id="${p}-tab-firewall" class="tab-panel">
+        <div class="card">
+          <div class="panel-header"><div class="panel-header-title">Active Blocks (Windows Firewall — netsh, per-IP, dir=in)</div>
+            <button class="sa-btn danger" onclick="SIM.unblockAll()">Unblock All</button></div>
+          <div class="sa-table-wrap"><table class="sa-table">
+            <thead><tr><th>IP</th><th>Reason</th><th>Blocked At</th><th>TTL</th></tr></thead>
+            <tbody id="${p}-fw-body"><tr><td colspan="4" style="color:var(--sa-muted);text-align:center;padding:16px">No active blocks</td></tr></tbody>
+          </table></div>
+        </div>
+        <div class="card" style="background:rgba(66,200,150,0.04)">
+          <div class="panel-header"><div class="panel-header-title">Live Whitelist</div></div>
+          <div style="font-size:10px;color:var(--sa-muted);margin-bottom:7px">Active C2 nodes — auto-cleared on restart</div>
+          <div class="sa-table-wrap"><table class="sa-table">
+            <thead><tr><th>IP</th><th>Source</th><th>Status</th></tr></thead>
+            <tbody id="${p}-wl-body"></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <!-- NODES / SCRUBGATE -->
+      <div id="${p}-tab-nodes" class="tab-panel">
+        <div class="card"><div class="card-title">Connected Nodes</div>
+          <div class="sa-table-wrap"><table class="sa-table">
+            <thead><tr><th>Status</th><th>Name / IP</th><th>Pkt/s</th><th>Under Attack</th></tr></thead>
+            <tbody id="${p}-nodes-tbl"></tbody>
+          </table></div>
+        </div>
+        <div class="card">
+          <div class="panel-header"><div class="panel-header-title">ScrubGate :8080 (always-on reverse proxy)</div>
+            <span id="${p}-sg-badge" style="font-family:var(--mono);font-size:10px;color:var(--sa-success)">Online</span></div>
+          <div class="scrub-grid">
+            <div class="scrub-cell" style="background:rgba(96,165,250,0.06);border:1px solid rgba(96,165,250,0.2)">
+              <div class="lbl">Ingress (conn/s)</div><div class="v" id="${p}-sg-in" style="color:var(--sa-sky)">0</div></div>
+            <div class="scrub-cell" style="background:rgba(248,113,113,0.06);border:1px solid rgba(248,113,113,0.2)">
+              <div class="lbl">Dropped (conn/s)</div><div class="v" id="${p}-sg-drop" style="color:var(--sa-danger)">0</div></div>
+            <div class="scrub-cell" style="background:rgba(66,200,150,0.06);border:1px solid rgba(66,200,150,0.2)">
+              <div class="lbl">Forwarded (conn/s)</div><div class="v" id="${p}-sg-fwd" style="color:var(--sa-success)">0</div></div>
+          </div>
+          <div style="margin-top:9px;font-family:var(--mono);font-size:11px;color:var(--sa-muted)">
+            Diversion: <span id="${p}-sg-divert" style="color:var(--sa-muted)">inactive</span>
+            <span style="margin-left:14px">Gate forwards only clean traffic; ingress shows full incoming volume.</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="panel-header"><div class="panel-header-title">Honeypot + Tarpit</div>
+            <span id="${p}-hp-badge" style="font-family:var(--mono);font-size:10px;color:var(--sa-muted)">Inactive</span></div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--sa-muted)">
+            Honeypot IP: <span id="${p}-hp-ip" style="color:var(--sa-success)">—</span>
+            <span style="margin-left:14px">Tarpit held: <span id="${p}-hp-held" style="color:var(--sa-warning)">0</span></span>
+            <span style="margin-left:14px">Total trapped: <span id="${p}-hp-total" style="color:var(--sa-text)">0</span></span>
+          </div>
+          <div style="font-size:10px;color:var(--sa-dim);margin-top:6px">Auto-activates on attack; binds an unused subnet IP and holds attacker connections ~60s.</div>
+        </div>
+        <div class="card">
+          <div class="panel-header"><div class="panel-header-title">Geo-Origin (public source IP)</div>
+            <span id="${p}-geo-badge" style="font-family:var(--mono);font-size:10px;color:var(--sa-muted)">Awaiting traffic</span></div>
+          <div class="geo-map" id="${p}-geo-map"></div>
+          <div class="geo-meta">Source <b id="${p}-geo-ip">—</b> · <span id="${p}-geo-city">—</span>
+            <span style="margin-left:10px;color:var(--sa-dim)">Private/LAN sources are not geolocated; public IPs are mapped from the capture tap.</span></div>
+        </div>
+      </div>
+
+      <!-- BLOCK HISTORY -->
+      <div id="${p}-tab-blockhistory" class="tab-panel">
+        <div class="sa-table-wrap"><table class="sa-table">
+          <thead><tr><th>Time</th><th>Event</th><th>IP</th><th>Type</th><th>Details</th></tr></thead>
+          <tbody id="${p}-bh-body"><tr><td colspan="5" style="color:var(--sa-muted);text-align:center;padding:16px">No events</td></tr></tbody>
+        </table></div>
+      </div>
+
+      <!-- COUNTER-ATTACK -->
+      <div id="${p}-tab-counterattack" class="tab-panel">
+        <div id="${p}-ca-statusbar" class="ca-statusbar ca-idle"><span id="${p}-ca-status">IDLE — No active counter-attacks</span></div>
+        <div class="ca-section">
+          <div class="ca-section-title">Active Targets</div>
+          <div class="ca-note">Stop terminates ALL active counter-attacks (C2 global command — no per-IP stop).</div>
+          <table class="sa-table"><thead><tr><th>Target IP</th><th>Trigger</th><th>Started</th><th>Running</th><th>Action</th></tr></thead>
+            <tbody id="${p}-ca-targets"><tr><td colspan="5" style="text-align:center;color:#555;padding:18px">No active counter-attacks</td></tr></tbody></table>
+        </div>
+        <div class="ca-section">
+          <div class="ca-section-title">Connected Nodes</div>
+          <table class="sa-table"><thead><tr><th>Node IP</th><th>Status</th><th>Connected Since</th><th>Pkt/s</th><th>Under Attack</th></tr></thead>
+            <tbody id="${p}-ca-nodes"><tr><td colspan="5" style="text-align:center;color:#555;padding:18px">No nodes connected</td></tr></tbody></table>
+        </div>
+        <div class="ca-section">
+          <div class="ca-section-title">Counter-Attack History</div>
+          <table class="sa-table"><thead><tr><th>Target IP</th><th>Trigger</th><th>Started</th><th>Stopped</th><th>Duration</th></tr></thead>
+            <tbody id="${p}-ca-history"><tr><td colspan="5" style="text-align:center;color:#555;padding:18px">No history</td></tr></tbody></table>
+        </div>
+      </div>
+
+      ${p==='s'?`
+      <!-- REPORTS (server only) -->
+      <div id="${p}-tab-reports" class="tab-panel">
+        <div class="card"><div class="card-title">IncidentReporter :5001 — Recorded DDoS Incidents (POST /api/ddos)</div>
+          <div class="sa-table-wrap"><table class="sa-table">
+            <thead><tr><th>ID</th><th>Time</th><th>Source IP</th><th>Vector</th><th>Peak pkt/s</th><th>Action</th></tr></thead>
+            <tbody id="${p}-rep-body"><tr><td colspan="6" style="color:var(--sa-muted);text-align:center;padding:16px">No incidents recorded</td></tr></tbody>
+          </table></div>
+        </div>`:''}
+      ${p==='s'?'</div>':''}
+
+    </div>
+    <div class="toast-area" id="${p}-toast"></div>
+    ${p==='s'?`
+    <div id="s-modal" class="modal-overlay" style="display:none">
+      <div class="modal-card">
+        <div class="modal-title">⚠ Counter-Attack Authorization Required</div>
+        <div class="modal-ip" id="s-modal-ip">0.0.0.0</div>
+        <div class="modal-sub" id="s-modal-type">—</div>
+        <div class="modal-sub" id="s-modal-geo">—</div>
+        <div class="geo-map geo-active" id="s-modal-geo-map" style="margin:8px 0"></div>
+        <div class="modal-sub" id="s-modal-fw">—</div>
+        <hr class="modal-divider">
+        <div class="modal-cd-bar"><div class="modal-cd-fill" id="s-modal-cd-bar" style="width:100%"></div></div>
+        <div class="modal-cd-label">Auto-deny in <span id="s-modal-cd">30</span>s</div>
+        <div class="modal-actions">
+          <button class="modal-btn-exec" onclick="SRV.execute()">Execute Counter-Attack</button>
+          <button class="modal-btn-deny" onclick="SRV.deny()">Deny</button>
+        </div>
+        <div class="modal-footer">Authorized research use only. Mercy University SRI 2026.</div>
+      </div>
+    </div>`:''}
+  </div>`;
+}
+
+/* ===========================================================================
+   4. Attacker window template
+   =========================================================================== */
+function attackerHTML(){
+  const vecRows = VECTORS.map(v=>`
+    <div class="vec on" data-vec="${v.k}" onclick="ATK.toggleVec('${v.k}')">
+      <span class="vd"></span>${v.k}</div>`).join('');
+  return `
+  <div class="atk-wrap">
+    <div class="atk-top">
+      <div class="atk-title">⚡ DoS Operator Console <span style="font-size:10px;color:#a86a6a;font-weight:400">(based on DOSV3.txt)</span></div>
+      <div class="atk-sub">source ${NET.attacker} — outbound saturation, firewall-bypass</div>
+    </div>
+    <div class="atk-body">
+      <div id="atk-banner" class="atk-banner"></div>
+      <div class="atk-panel">
+        <div class="t">Target &amp; Configuration</div>
+        <div class="atk-field"><label>Target IP</label><input class="atk-input" id="atk-target" value="${NET.client}"></div>
+        <div class="atk-field"><label>Threads</label><input class="atk-input" id="atk-threads" value="200"></div>
+        <div class="t" style="margin-top:6px">Attack Vectors</div>
+        <div class="vec-grid">${vecRows}</div>
+      </div>
+      <div class="atk-btns">
+        <button class="atk-launch" id="atk-launch" onclick="ATK.launch()">▶ LAUNCH DoS ATTACK</button>
+        <button class="atk-stop" id="atk-stop" onclick="ATK.stop()" disabled>■ STOP</button>
+      </div>
+      <div class="atk-meters">
+        <div class="atk-meter"><div class="lbl">Outbound</div><div class="v" id="atk-out" style="color:#ff8080">0.0 Mbps</div></div>
+        <div class="atk-meter"><div class="lbl">Inbound</div><div class="v" id="atk-in" style="color:#80c0ff">0.0 Mbps</div></div>
+        <div class="atk-meter"><div class="lbl">Packets/s</div><div class="v" id="atk-pps" style="color:#f0c040">0</div></div>
+      </div>
+      <div class="atk-console" id="atk-console"></div>
+    </div>
+  </div>`;
+}
+
+/* ===========================================================================
+   5. Task Manager window template
+   =========================================================================== */
+function taskmgrHTML(){
+  return `
+  <div class="tm-wrap">
+    <div class="tm-head"><span>Task Manager — Performance</span><span class="who" id="tm-who">ATTACKER · ${NET.attacker}</span></div>
+    <div class="tm-body">
+      <div class="tm-row"><div class="name">CPU</div><div class="tm-bar"><div class="tm-bar-fill" id="tm-cpu-bar" style="width:4%;background:var(--sa-sky)"></div></div><div class="pct" id="tm-cpu">4%</div></div>
+      <div class="tm-row"><div class="name">Memory</div><div class="tm-bar"><div class="tm-bar-fill" id="tm-mem-bar" style="width:32%;background:var(--sa-counter)"></div></div><div class="pct" id="tm-mem">32%</div></div>
+      <div class="tm-row"><div class="name">Ethernet ↑ Send</div><div class="tm-bar"><div class="tm-bar-fill" id="tm-up-bar" style="width:2%;background:var(--sa-warning)"></div></div><div class="pct" id="tm-up">0.0</div></div>
+      <div class="tm-row"><div class="name">Ethernet ↓ Recv</div><div class="tm-bar"><div class="tm-bar-fill" id="tm-dn-bar" style="width:2%;background:var(--sa-danger)"></div></div><div class="pct" id="tm-dn">0.0</div></div>
+      <div class="tm-graph"><div class="gt"><span>Ethernet throughput (Mbps)</span><span>↑<b id="tm-g-up">0</b> ↓<b id="tm-g-dn">0</b></span></div>
+        <canvas id="tm-canvas" height="70"></canvas></div>
+      <div class="tm-status tm-ok" id="tm-status">System responsive</div>
+      <div class="tm-procs"><table>
+        <thead><tr><th>Process</th><th style="text-align:right">CPU</th><th style="text-align:right">Network</th></tr></thead>
+        <tbody id="tm-procs"></tbody>
+      </table></div>
+    </div>
+  </div>`;
+}
+
+/* ===========================================================================
+   6. Build the desktop
+   =========================================================================== */
+makeWindow('atk','atk','Attacker','DoS Operator', attackerHTML());
+makeWindow('cli','cli','Client','SentinelArc Node · '+NET.client, dashboardHTML('c','NODE'));
+makeWindow('srv','srv','Server','SentinelArc Host / C2 · '+NET.server, dashboardHTML('s','HOST'));
+makeWindow('tm','tm','Task Manager','Performance', taskmgrHTML());
+
+// wire dashboard nav tabs
+['c','s'].forEach(p=>{
+  document.querySelectorAll('#'+p+'-nav .nav-tab').forEach(t=>{
+    t.addEventListener('click',()=>{
+      const name=t.dataset.tab;
+      document.querySelectorAll('#'+p+'-nav .nav-tab').forEach(x=>x.classList.toggle('active',x===t));
+      ['overview','traffic','analytics','firewall','nodes','blockhistory','counterattack','reports'].forEach(n=>{
+        const panel=document.getElementById(p+'-tab-'+n);
+        if(panel) panel.classList.toggle('active', n===name);
+      });
+    });
+  });
+});
+
+// programmatic client tab switch (used by the auto demo walk-through)
+function showClientTab(name){
+  const p='c';
+  document.querySelectorAll('#'+p+'-nav .nav-tab').forEach(t=>t.classList.toggle('active', t.dataset.tab===name));
+  ['overview','traffic','analytics','firewall','nodes','blockhistory','counterattack','reports'].forEach(n=>{
+    const panel=document.getElementById(p+'-tab-'+n); if(panel) panel.classList.toggle('active', n===name);
+  });
+}
+
+/* ---------- geo-origin map (offline inline SVG, equirectangular) ---------- */
+function lonLatXY(lon,lat){ return [ (lon+180)/360*1000, (90-lat)/180*500 ]; }
+function geoMapSVG(){
+  const [px,py]=lonLatXY(GEO.origin.lon,GEO.origin.lat);
+  const land=[
+    'M110,90 Q150,70 210,82 L255,98 Q262,120 245,150 L215,180 Q198,215 178,232 Q160,212 152,170 Q120,150 110,118 Z',
+    'M295,60 Q320,55 330,72 Q325,92 305,95 Q290,82 295,60 Z',
+    'M250,250 Q295,245 322,275 Q332,315 312,360 Q292,402 272,392 Q258,350 252,305 Q246,275 250,250 Z',
+    'M468,92 Q510,82 552,92 Q565,112 545,138 Q510,150 482,142 Q466,118 468,92 Z',
+    'M482,158 Q540,150 588,172 Q602,220 572,288 Q548,330 512,322 Q492,270 484,210 Q478,182 482,158 Z',
+    'M560,82 Q680,66 800,76 Q860,96 856,140 Q820,178 740,188 Q660,184 600,160 Q566,134 560,108 Z',
+    'M770,210 Q810,205 835,222 Q820,242 788,238 Q768,228 770,210 Z',
+    'M800,298 Q855,288 902,308 Q912,338 872,360 Q828,360 806,338 Q796,316 800,298 Z'
+  ].map(d=>`<path d="${d}"/>`).join('');
+  return `<svg viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet">
+    <g class="geo-grid">
+      <line x1="200" y1="0" x2="200" y2="500"/><line x1="400" y1="0" x2="400" y2="500"/>
+      <line x1="600" y1="0" x2="600" y2="500"/><line x1="800" y1="0" x2="800" y2="500"/>
+      <line x1="0" y1="125" x2="1000" y2="125"/><line x1="0" y1="250" x2="1000" y2="250"/><line x1="0" y1="375" x2="1000" y2="375"/>
+    </g>
+    <g class="geo-land">${land}</g>
+    <g class="geo-pin-grp" transform="translate(${px.toFixed(1)},${py.toFixed(1)})">
+      <line class="geo-cross" x1="-32" y1="0" x2="32" y2="0"/>
+      <line class="geo-cross" x1="0" y1="-32" x2="0" y2="32"/>
+      <circle cx="0" cy="0" r="6" fill="none" stroke="#e05a5a" stroke-width="2">
+        <animate attributeName="r" values="6;42" dur="1.8s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.85;0" dur="1.8s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="0" cy="0" r="6" fill="#e05a5a"/>
+      <text class="geo-label" x="16" y="-14">${GEO.origin.city}</text>
+    </g>
+  </svg>`;
+}
+function renderGeoInto(id){ const el=document.getElementById(id); if(el) el.innerHTML=geoMapSVG(); }
+function updateGeo(active){
+  ['c','s'].forEach(p=>{
+    const badge=document.getElementById(p+'-geo-badge');
+    const ipEl=document.getElementById(p+'-geo-ip');
+    const cityEl=document.getElementById(p+'-geo-city');
+    const map=document.getElementById(p+'-geo-map');
+    if(badge){ badge.textContent=active?'Located':'Awaiting traffic'; badge.style.color=active?'var(--sa-danger)':'var(--sa-muted)'; }
+    if(ipEl) ipEl.textContent=active?GEO.origin.ip:'—';
+    if(cityEl) cityEl.textContent=active?GEO.origin.city:'—';
+    if(map) map.classList.toggle('geo-active',active);
+  });
+}
+renderGeoInto('c-geo-map'); renderGeoInto('s-geo-map'); renderGeoInto('s-modal-geo-map');
+updateGeo(false);
+
+WM.tile();
+WM.hide('tm');           // task manager hidden until needed
+WM.focus('atk');
+
+/* ===========================================================================
+   7. Simulation state + engine
+   =========================================================================== */
+const SIM = {
+  phase:'idle',            // idle | attacking | counter | stopped
+  t:0,                     // seconds since attack started
+  totalPackets:0,
+  peakPps:0,
+  alerts:[],               // {time,type,src,proto,size,detail,blocked}
+  ppsHist:[],
+  blocks:[],               // {ip,reason,at,ttl}
+  whitelist:[{ip:NET.server,source:'live'},{ip:NET.client,source:'live'}],
+  blockHistory:[],         // {time,event,ip,type,detail}
+  incidents:[],            // server reports
+  vecCounts:{},            // type -> count
+  scrub:{in:0,drop:0,fwd:0,divert:false},
+  honeypot:{active:false,ip:'—',held:0,total:0},
+  counter:{active:false,target:null,start:0,history:[]},
+  pending:false,
+  blocked:false,           // attacker blocked at firewall
+  attacker:{out:0,in:0,pps:0,cpu:4,mem:32,up:0,dn:0},
+  timer:null, autoTimer:null,
+
+  now(){ const d=new Date(); return [d.getHours(),d.getMinutes(),d.getSeconds()].map(v=>String(v).padStart(2,'0')).join(':'); },
+
+  setPhase(ph){
+    this.phase=ph;
+    const labels={idle:'IDLE',attacking:'UNDER ATTACK',counter:'COUNTER-ATTACK',stopped:'STOPPED'};
+    document.getElementById('phase-label').textContent=labels[ph]||ph.toUpperCase();
+  },
+
+  start(){
+    if(this.phase==='attacking'||this.phase==='counter')return;
+    this.setPhase('attacking');
+    this.t=0; this.blocked=false; this.pending=false;
+    if(this.timer)clearInterval(this.timer);
+    this.timer=setInterval(()=>this.tick(),700);
+    this.pushLog('c','INFO',NET.client,'Detection engine armed — sniffing NIC');
+    this.pushLog('s','INFO',NET.server,'C2 host online — 1 node connected');
+  },
+
+  tick(){
+    this.t++;
+    const vecs = ATK.activeVectors();
+    if(this.phase==='attacking'||this.phase==='counter'){
+      // ---- attacker outbound ramps with thread count ----
+      const threads = Math.max(1, parseInt(document.getElementById('atk-threads').value)||200);
+      const intensity = Math.min(1, this.t/4) * (threads/200);
+      const targetOut = 470*intensity*(vecs.length/6 + 0.25);
+      this.attacker.out += (targetOut - this.attacker.out)*0.5 + (Math.random()*30-15);
+      this.attacker.out=Math.max(0,this.attacker.out);
+      this.attacker.pps = Math.round(this.attacker.out*1000/8/1.2); // rough pkt/s from Mbps
+      this.attacker.cpu = Math.min(96, 18 + intensity*55 + Math.random()*8);
+      this.attacker.mem = Math.min(88, 40 + intensity*30);
+
+      // ---- packets keep being captured even after block (capture tap is upstream of firewall) ----
+      const pps = this.attacker.pps + Math.round(Math.random()*200);
+      this.totalPackets += pps;
+      this.peakPps=Math.max(this.peakPps,pps);
+      this.ppsHist.push(pps); if(this.ppsHist.length>60)this.ppsHist.shift();
+
+      // ---- generate alerts (suppressed for blocked source, like log_alert) ----
+      if(vecs.length && !this.blocked){
+        const n = Math.min(4, 1+Math.floor(this.t/2));
+        for(let i=0;i<n;i++){
+          const v = vecs[Math.floor(Math.random()*vecs.length)];
+          const type = v.types[Math.floor(Math.random()*v.types.length)];
+          const size = type==='LARGE_PACKET'? 65500 : (200+Math.floor(Math.random()*1400));
+          const port = ATTACK_PORTS[Math.floor(Math.random()*ATTACK_PORTS.length)];
+          this.addAlert(type, NET.attacker, v.proto, size, 'dport='+port);
+        }
+      }
+
+      // ---- ScrubGate (always-on): clean subset forwarded, flood dropped ----
+      this.scrub.in = Math.round(pps/8 + 40*intensity);
+      this.scrub.fwd = Math.round(8 + Math.random()*6);              // legitimate baseline
+      this.scrub.drop = Math.max(0,this.scrub.in - this.scrub.fwd);
+
+      // ---- Honeypot auto-activates ----
+      if(this.t>=2 && !this.honeypot.active){
+        this.honeypot.active=true; this.honeypot.ip='192.168.12.231';
+        this.pushLog('c','DEFENSE',NET.client,'Honeypot armed at '+this.honeypot.ip+' (tarpit on 80/443/22/3389)');
+      }
+      if(this.honeypot.active){
+        const newHeld=Math.round(intensity*6);
+        this.honeypot.held=Math.min(60, this.honeypot.held+ (Math.random()<0.6?newHeld:0));
+        this.honeypot.total+=newHeld;
+      }
+
+      // ---- auto-block after threshold (t>=4 ~ sustained flood) ----
+      if(this.t>=4 && !this.blocked){
+        this.blockIP(NET.attacker,'SYN_FLOOD / multi-vector (MDAFS score 8)');
+        this.blocked=true;
+        // BLOCK_SYNC broadcast + raise pending counter-attack confirmation
+        this.addAlert('BLOCK_SYNC',NET.attacker,'-',0,'rule synced to peers');
+        this.raisePending();
+        // record incident at IncidentReporter
+        this.incidents.push({id:this.incidents.length+1,time:this.now(),src:NET.attacker,
+          vector:vecs.map(v=>v.k).join('+'),peak:this.peakPps,action:'BLOCKED'});
+        this.pushLog('s','INFO',NET.server,'Incident recorded → IncidentReporter :5001');
+      }
+    }
+
+    // ---- counter-attack effects on attacker machine ----
+    if(this.phase==='counter'){
+      const ci=Math.min(1,(this.t - this.counter.start)/4 + 0.3);
+      this.attacker.in += (430*ci - this.attacker.in)*0.5 + (Math.random()*20-10);
+      this.attacker.in=Math.max(0,this.attacker.in);
+      this.attacker.cpu=Math.min(100, 90+Math.random()*10);
+      this.attacker.mem=Math.min(97, 80+Math.random()*15);
+      this.scrub.divert=true;
+    } else {
+      this.attacker.in *= 0.6;
+    }
+
+    this.attacker.up=this.attacker.out; this.attacker.dn=this.attacker.in;
+    this.renderAll();
+  },
+
+  addAlert(type,src,proto,size,detail){
+    const a={time:this.now(),type,src,proto,size,detail,blocked:this.blocked&&src===NET.attacker};
+    this.alerts.push(a); if(this.alerts.length>400)this.alerts.shift();
+    this.vecCounts[type]=(this.vecCounts[type]||0)+1;
+    const cls = ['SYN_FLOOD','UDP_FLOOD','ICMP_FLOOD','PORT_SCAN','LARGE_PACKET','HTTP_FLOOD','CONN_SURGE'].includes(type)?'ALERT':
+                type==='BLOCK_SYNC'?'SYNC':'INFO';
+    ['c','s'].forEach(p=>this.pushLogLine(p,cls,type,src,detail));
+  },
+
+  blockIP(ip,reason){
+    if(this.blocks.find(b=>b.ip===ip))return;
+    this.blocks.push({ip,reason,at:this.now(),ttl:'24h'});
+    this.blockHistory.unshift({time:this.now(),event:'BLOCK',ip,type:'AUTO',detail:reason});
+    this.blockHistory.unshift({time:this.now(),event:'SYNC',ip,type:'BLOCK_SYNC',detail:'broadcast to peers'});
+    ['c','s'].forEach(p=>{ this.toast(p,'Blocked '+ip+' (Windows Firewall)','block'); });
+    this.pushLog('c','BLOCK',ip,'netsh advfirewall rule added — dir=in action=block');
+  },
+
+  unblockAll(){
+    if(!this.blocks.length){return;}
+    this.blocks.forEach(b=>this.blockHistory.unshift({time:this.now(),event:'UNBLOCK',ip:b.ip,type:'MANUAL',detail:'operator cleared'}));
+    this.blocks=[]; this.blocked=false;
+    ['c','s'].forEach(p=>this.toast(p,'All firewall blocks cleared','unblock'));
+    this.renderAll();
+  },
+
+  raisePending(){
+    if(this.pending)return; this.pending=true;
+    SRV.prepModal(NET.attacker);
+    this.toast('s','Counter-attack confirmation required','counter');
+  },
+
+  startCounter(){
+    this.counter.active=true; this.counter.target=NET.attacker; this.counter.start=this.t;
+    this.setPhase('counter'); this.pending=false;
+    this.blockHistory.unshift({time:this.now(),event:'COUNTER',ip:NET.attacker,type:'C2',detail:'START broadcast → node floods target'});
+    this.pushLog('s','COUNTER',NET.server,'C2 broadcast: START|'+NET.attacker+'|0|ICMP');
+    this.pushLog('c','COUNTER',NET.client,'Node launching multi-vector flood (SYN+UDP+ICMP, spoofed src)');
+    ATK.incoming();
+    WM.show('tm');           // pop the attacker's task manager
+    this.toast('c','Counter-attack engaged: '+NET.attacker,'counter');
+  },
+
+  stopCounter(){
+    if(!this.counter.active)return;
+    const dur=this.t-this.counter.start;
+    this.counter.history.unshift({target:this.counter.target,trigger:'AUTO-DETECT',
+      start:'+'+this.counter.start+'s',stop:'+'+this.t+'s',dur:dur+'s'});
+    this.counter.active=false; this.counter.target=null; this.scrub.divert=false;
+    if(this.phase==='counter')this.setPhase('attacking');
+    this.pushLog('s','COUNTER',NET.server,'C2 broadcast: STOP (global — halts all floods)');
+    ATK.banner('');
+    this.toast('s','Counter-attack stopped (global C2 STOP)','info');
+  },
+
+  stop(){
+    if(this.timer){clearInterval(this.timer);this.timer=null;}
+    if(this.autoTimer){clearTimeout(this.autoTimer);this.autoTimer=null;}
+    this.counter.active=false; this.scrub.divert=false;
+    this.setPhase('stopped');
+    this.attacker.out=0;this.attacker.pps=0;this.attacker.cpu=4;this.attacker.mem=32;
+    this.scrub.in=0;this.scrub.drop=0;this.scrub.fwd=0;
+    ATK.reset(); ATK.banner('');
+    // let inbound decay
+    let decay=setInterval(()=>{ this.attacker.in*=0.6; this.attacker.up=this.attacker.out;this.attacker.dn=this.attacker.in;
+      this.attacker.cpu=4;this.attacker.mem=32; this.renderAll();
+      if(this.attacker.in<1){this.attacker.in=0;clearInterval(decay);this.renderAll();}},400);
+    this.renderAll();
+  },
+
+  reset(){
+    if(this.timer){clearInterval(this.timer);this.timer=null;}
+    if(this.autoTimer){clearTimeout(this.autoTimer);this.autoTimer=null;}
+    if(this._demoTimers){this._demoTimers.forEach(clearTimeout);this._demoTimers=null;}
+    if(typeof updateGeo==='function')updateGeo(false);
+    Object.assign(this,{phase:'idle',t:0,totalPackets:0,peakPps:0,alerts:[],ppsHist:[],blocks:[],
+      blockHistory:[],incidents:[],vecCounts:{},pending:false,blocked:false});
+    this.scrub={in:0,drop:0,fwd:0,divert:false};
+    this.honeypot={active:false,ip:'—',held:0,total:0};
+    this.counter={active:false,target:null,start:0,history:[]};
+    this.attacker={out:0,in:0,pps:0,cpu:4,mem:32,up:0,dn:0};
+    this.setPhase('idle');
+    ['c','s'].forEach(p=>{ document.getElementById(p+'-live-log').innerHTML=''; });
+    document.getElementById('atk-console').innerHTML='';
+    SRV.closeModal(); ATK.reset(); ATK.banner('');
+    WM.hide('tm');
+    this.renderAll();
+    this.toast('s','Simulation reset to initial state','info');
+  },
+
+  /* ---------- logging helpers ---------- */
+  pushLog(p,kind,src,msg){ this.pushLogLine(p,kind,kind,src,msg); },
+  pushLogLine(p,cls,label,src,detail){
+    const el=document.getElementById(p+'-live-log'); if(!el)return;
+    const line=document.createElement('div'); line.className='log-line';
+    line.innerHTML=`<span class="log-ts">[${this.now()}]</span> <span class="log-${cls}">[${label}]</span> ${src} ${detail||''}`;
+    el.appendChild(line);
+    while(el.children.length>60)el.removeChild(el.firstChild);
+    el.scrollTop=el.scrollHeight;
+  },
+  toast(p,msg,type='info'){
+    const area=document.getElementById(p+'-toast'); if(!area)return;
+    const el=document.createElement('div'); el.className='toast '+type; el.textContent=msg;
+    area.appendChild(el); setTimeout(()=>el.remove(),3000);
+  },
+
+  /* ---------- rendering ---------- */
+  renderAll(){ this.renderDash('c'); this.renderDash('s'); this.renderAttacker(); this.renderTaskMgr(); },
+
+  renderDash(p){
+    // metrics
+    const alertCount=this.alerts.filter(a=>a.type!=='BLOCK_SYNC').length;
+    const tEl=document.getElementById(p+'-m-threat'), tBar=document.getElementById(p+'-m-threat-bar');
+    let col,txt,pct;
+    if(this.phase==='idle'||alertCount===0){col='var(--sa-success)';txt='CLEAR';pct=5;}
+    else if(this.blocked&&this.phase!=='counter'){col='var(--sa-warning)';txt='CONTAINED';pct=55;}
+    else if(this.phase==='counter'){col='var(--sa-counter)';txt='COUNTER';pct=80;}
+    else {col='var(--sa-danger)';txt='CRITICAL';pct=100;}
+    tEl.textContent=txt;tEl.style.color=col;tBar.style.width=pct+'%';tBar.style.background=col;
+
+    document.getElementById(p+'-m-packets').textContent=fmtNum(this.totalPackets);
+    const blocked=this.blocks.length;
+    const bEl=document.getElementById(p+'-m-blocks'); bEl.textContent=blocked;
+    bEl.style.color=blocked>0?'var(--sa-danger)':'var(--sa-success)';
+    // defense integrity
+    let integ=100; if(this.totalPackets>0){ const bad=this.alerts.length*120; integ=Math.max(60,((this.totalPackets-bad)/this.totalPackets*100)); }
+    if(this.blocked)integ=Math.max(integ,92);
+    const dEl=document.getElementById(p+'-m-defense');
+    dEl.textContent=integ.toFixed(1)+'%';
+    const icol=integ>=95?'var(--sa-success)':integ>=80?'var(--sa-warning)':'var(--sa-danger)';
+    dEl.style.color=icol;
+    document.getElementById(p+'-m-defense-bar').style.width=integ+'%';
+    document.getElementById(p+'-m-defense-bar').style.background=icol;
+
+    // counter-attack banner
+    const banner=document.getElementById(p+'-ca-banner');
+    if(p==='s'){ banner.style.display=this.pending?'flex':'none'; document.getElementById('s-ca-count').textContent=this.pending?1:0; }
+
+    // nodes list (overview)
+    const nl=document.getElementById(p+'-nodes-list');
+    const ua=this.phase==='attacking'||this.phase==='counter';
+    nl.innerHTML=`<div class="node-item"><span class="node-dot online"></span>
+       <span style="flex:1">${NET.client} <span style="color:var(--sa-muted)">(node)</span></span>
+       <span style="color:${ua?'var(--sa-danger)':'var(--sa-muted)'}">${ua?'UNDER ATTACK':'idle'}</span></div>`;
+    document.getElementById(p+'-svc-nodes').className='svc-dot ok';
+
+    // traffic table
+    const tb=document.getElementById(p+'-traffic-body');
+    tb.innerHTML=[...this.alerts].reverse().slice(0,80).map(a=>{
+      const blk=a.blocked?'BLOCKED':(a.type==='BLOCK_SYNC'?'SYNC':a.type);
+      return `<tr class="tr-${a.type}${a.blocked?' tr-BLOCKED':''}"><td>${a.time}</td><td>${a.src}</td>
+        <td>${a.proto}</td><td>${a.size}B</td><td>${a.type}</td><td>${blk}</td></tr>`;
+    }).join('')||`<tr><td colspan="6" style="text-align:center;color:var(--sa-muted);padding:14px">No traffic anomalies</td></tr>`;
+
+    // analytics
+    drawPps(p,this.ppsHist);
+    const vb=document.getElementById(p+'-vec-breakdown');
+    const entries=Object.entries(this.vecCounts).sort((a,b)=>b[1]-a[1]);
+    const max=Math.max(1,...entries.map(e=>e[1]));
+    vb.innerHTML=entries.map(([t,c])=>`<div style="display:flex;align-items:center;gap:8px;margin:4px 0">
+      <span style="width:120px;color:var(--sa-muted)">${t}</span>
+      <span style="flex:1;height:8px;background:var(--sa-dim);border-radius:4px;overflow:hidden">
+        <span style="display:block;height:100%;width:${c/max*100}%;background:var(--sa-sky)"></span></span>
+      <span style="width:46px;text-align:right">${c}</span></div>`).join('')
+      ||'<span style="color:var(--sa-muted)">No data yet</span>';
+
+    // firewall
+    const fw=document.getElementById(p+'-fw-body');
+    fw.innerHTML=this.blocks.map(b=>`<tr><td>${b.ip}</td><td>${b.reason}</td><td>${b.at}</td><td>${b.ttl}</td></tr>`).join('')
+      ||`<tr><td colspan="4" style="text-align:center;color:var(--sa-muted);padding:16px">No active blocks</td></tr>`;
+    const wl=document.getElementById(p+'-wl-body');
+    wl.innerHTML=this.whitelist.map(w=>`<tr><td>${w.ip}</td><td>${w.source}</td><td style="color:var(--sa-success)">protected</td></tr>`).join('');
+
+    // nodes/scrubgate
+    const nt=document.getElementById(p+'-nodes-tbl');
+    nt.innerHTML=`<tr><td><span style="color:var(--sa-success)">● online</span></td><td>${NET.client}</td>
+      <td>${ua?fmtNum(this.attacker.pps):'0'}</td><td style="color:${ua?'var(--sa-danger)':'var(--sa-muted)'}">${ua?'yes':'no'}</td></tr>`;
+    document.getElementById(p+'-sg-in').textContent=fmtNum(this.scrub.in);
+    document.getElementById(p+'-sg-drop').textContent=fmtNum(this.scrub.drop);
+    document.getElementById(p+'-sg-fwd').textContent=fmtNum(this.scrub.fwd);
+    document.getElementById(p+'-sg-divert').textContent=this.scrub.divert?'ACTIVE (port scoped to gate)':'inactive';
+    document.getElementById(p+'-sg-divert').style.color=this.scrub.divert?'var(--sa-counter)':'var(--sa-muted)';
+    const hb=document.getElementById(p+'-hp-badge');
+    hb.textContent=this.honeypot.active?'Active':'Inactive';
+    hb.style.color=this.honeypot.active?'var(--sa-success)':'var(--sa-muted)';
+    document.getElementById(p+'-hp-ip').textContent=this.honeypot.ip;
+    document.getElementById(p+'-hp-held').textContent=this.honeypot.held;
+    document.getElementById(p+'-hp-total').textContent=fmtNum(this.honeypot.total);
+
+    // block history
+    const bh=document.getElementById(p+'-bh-body');
+    bh.innerHTML=this.blockHistory.slice(0,40).map(h=>`<tr><td>${h.time}</td><td>${h.event}</td><td>${h.ip}</td><td>${h.type}</td><td>${h.detail}</td></tr>`).join('')
+      ||`<tr><td colspan="5" style="text-align:center;color:var(--sa-muted);padding:16px">No events</td></tr>`;
+
+    // counter-attack tab
+    const sb=document.getElementById(p+'-ca-statusbar'), st=document.getElementById(p+'-ca-status');
+    if(this.counter.active){ sb.className='ca-statusbar ca-active'; st.textContent='ACTIVE — counter-attacking '+this.counter.target; }
+    else { sb.className='ca-statusbar ca-idle'; st.textContent='IDLE — No active counter-attacks'; }
+    const ct=document.getElementById(p+'-ca-targets');
+    if(this.counter.active){
+      ct.innerHTML=`<tr><td>${this.counter.target}</td><td>AUTO-DETECT</td><td>+${this.counter.start}s</td>
+        <td>${this.t-this.counter.start}s</td><td><button class="ca-btn ca-btn-stop" onclick="SIM.stopCounter()">Stop All</button></td></tr>`;
+    } else {
+      ct.innerHTML=`<tr><td colspan="5" style="text-align:center;color:#555;padding:18px">No active counter-attacks</td></tr>`;
+    }
+    // connected nodes (matches real dashboard Counter-Attack tab)
+    if(!this.connSince)this.connSince=this.now();
+    const cn=document.getElementById(p+'-ca-nodes');
+    if(cn){
+      cn.innerHTML=`<tr><td>${NET.client}</td>
+        <td><span style="color:var(--sa-success)">● online</span></td>
+        <td>${this.connSince}</td>
+        <td>${ua?fmtNum(this.attacker.pps):'0'}</td>
+        <td style="color:${ua?'var(--sa-danger)':'var(--sa-muted)'}">${ua?'yes':'no'}</td></tr>`;
+    }
+    const ch=document.getElementById(p+'-ca-history');
+    ch.innerHTML=this.counter.history.map(h=>`<tr><td>${h.target}</td><td>${h.trigger}</td><td>${h.start}</td><td>${h.stop}</td><td>${h.dur}</td></tr>`).join('')
+      ||`<tr><td colspan="5" style="text-align:center;color:#555;padding:18px">No history</td></tr>`;
+
+    // reports (server)
+    if(p==='s'){
+      const rb=document.getElementById('s-rep-body');
+      rb.innerHTML=this.incidents.map(r=>`<tr><td>#${r.id}</td><td>${r.time}</td><td>${r.src}</td><td>${r.vector}</td><td>${fmtNum(r.peak)}</td><td style="color:var(--sa-danger)">${r.action}</td></tr>`).join('')
+        ||`<tr><td colspan="6" style="text-align:center;color:var(--sa-muted);padding:16px">No incidents recorded</td></tr>`;
+    }
+  },
+
+  renderAttacker(){
+    document.getElementById('atk-out').textContent=this.attacker.out.toFixed(1)+' Mbps';
+    document.getElementById('atk-in').textContent=this.attacker.in.toFixed(1)+' Mbps';
+    document.getElementById('atk-pps').textContent=fmtNum(this.attacker.pps);
+  },
+
+  renderTaskMgr(){
+    const a=this.attacker;
+    const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+    const bar=(id,pct,)=>{const e=document.getElementById(id);if(e)e.style.width=Math.min(100,pct)+'%';};
+    set('tm-cpu',Math.round(a.cpu)+'%'); bar('tm-cpu-bar',a.cpu);
+    set('tm-mem',Math.round(a.mem)+'%'); bar('tm-mem-bar',a.mem);
+    set('tm-up',a.up.toFixed(0)+' Mbps'); bar('tm-up-bar',a.up/5);
+    set('tm-dn',a.dn.toFixed(0)+' Mbps'); bar('tm-dn-bar',a.dn/5);
+    set('tm-g-up',a.up.toFixed(0)); set('tm-g-dn',a.dn.toFixed(0));
+    const stat=document.getElementById('tm-status');
+    if(stat){
+      if(this.phase==='counter'){ stat.className='tm-status tm-crit'; stat.textContent='⚠ NETWORK SATURATED — host not responding (counter-attack inbound)'; }
+      else if(this.phase==='attacking'){ stat.className='tm-status tm-ok'; stat.textContent='Outbound flood active — sending'; }
+      else { stat.className='tm-status tm-ok'; stat.textContent='System responsive'; }
+    }
+    // process list
+    const procs=document.getElementById('tm-procs');
+    if(procs){
+      const counterIn=this.phase==='counter';
+      procs.innerHTML=`
+        <tr><td>dos_v3.ps1 (PowerShell)</td><td style="text-align:right">${Math.round(a.cpu*0.7)}%</td><td style="text-align:right;color:#f0c040">${a.up.toFixed(0)} Mbps ↑</td></tr>
+        <tr><td>System (kernel net)</td><td style="text-align:right">${counterIn?Math.round(20+Math.random()*10):3}%</td><td style="text-align:right;color:#ff6b6b">${a.dn.toFixed(0)} Mbps ↓</td></tr>
+        <tr><td>svchost (Winsock)</td><td style="text-align:right">${counterIn?Math.round(15+Math.random()*8):2}%</td><td style="text-align:right">${counterIn?'TIME_WAIT flood':'—'}</td></tr>
+        <tr><td>explorer.exe</td><td style="text-align:right">${counterIn?'(hung)':'1%'}</td><td style="text-align:right">—</td></tr>`;
+    }
+    pushTmGraph(a.up,a.dn);
+  },
+
+  /* ---------- auto demo ---------- */
+  autoDemo(){
+    this.reset();
+    const btn=document.getElementById('btn-demo'); btn.textContent='Demo running…';
+    WM.tile(); WM.focus('cli'); showClientTab('overview');
+    const T=[]; const at=(ms,fn)=>T.push(setTimeout(fn,ms)); this._demoTimers=T;
+    // attack starts, then we walk the client dashboard tab-by-tab as it responds
+    at(900,  ()=>ATK.launch());
+    at(3500, ()=>showClientTab('traffic'));        // incoming anomalies flood in
+    at(7500, ()=>showClientTab('analytics'));       // MDAFS score / pps chart spike
+    at(11500,()=>showClientTab('firewall'));        // auto-block rule for the source
+    at(15500,()=>showClientTab('nodes'));           // ScrubGate, honeypot + geo-origin map
+    at(19500,()=>showClientTab('blockhistory'));    // block + sync events
+    // server: authorize the counter-attack (auth modal shows the geolocated origin)
+    at(21500,()=>{ if(this.pending){ SRV.openModal(); WM.focus('srv'); } });
+    at(24500,()=>{ SRV.execute(); WM.focus('tm'); });   // counter-attack + Task Manager pops
+    at(25500,()=>showClientTab('counterattack'));
+    at(31000,()=>this.stopCounter());
+    at(35000,()=>{ ATK.stop(); btn.textContent='Auto Demo'; });
+  }
+};
+
+/* ===========================================================================
+   8. Attacker controller
+   =========================================================================== */
+const ATK = {
+  vecState:Object.fromEntries(VECTORS.map(v=>[v.k,true])),
+  toggleVec(k){ this.vecState[k]=!this.vecState[k];
+    document.querySelector(`.vec[data-vec="${k}"]`).classList.toggle('on',this.vecState[k]); },
+  activeVectors(){ return VECTORS.filter(v=>this.vecState[v.k]); },
+  cons(cls,msg){ const el=document.getElementById('atk-console'); if(!el)return;
+    const d=document.createElement('div'); d.className=cls; d.textContent=msg; el.appendChild(d);
+    while(el.children.length>200)el.removeChild(el.firstChild); el.scrollTop=el.scrollHeight; },
+  banner(msg){ const b=document.getElementById('atk-banner'); b.style.display=msg?'block':'none'; b.textContent=msg; },
+  reset(){ document.getElementById('atk-launch').disabled=false; document.getElementById('atk-stop').disabled=true; },
+
+  launch(){
+    const t=document.getElementById('atk-target').value||NET.client;
+    const th=document.getElementById('atk-threads').value||'200';
+    const vecs=this.activeVectors();
+    if(!vecs.length){ SIM.toast('s','Select at least one attack vector','info'); return; }
+    document.getElementById('atk-launch').disabled=true;
+    document.getElementById('atk-stop').disabled=false;
+    const el=document.getElementById('atk-console'); el.innerHTML='';
+    this.cons('l-cyan',  '[*] Starting authorized DoS attack on '+t);
+    this.cons('l-white', '[*] Firewall bypass: Using outbound connections');
+    this.cons('l-white', '[*] Threads: '+th);
+    this.cons('l-yellow','[*] Running until STOP is pressed');
+    vecs.forEach((v,i)=>this.cons('l-dim','    [job'+(i+1)+'] '+v.k+' — '+v.desc));
+    this.cons('l-green', '[+] All '+vecs.length+' attack methods launched!');
+    this.cons('l-white', '[+] Target: '+t);
+    SIM.start();
+    // streaming status line like DOSV3
+    if(this._stream)clearInterval(this._stream);
+    let s=0; const m=vecs.map(v=>v.k).join(' ');
+    this._stream=setInterval(()=>{ s+=2;
+      if(SIM.phase==='attacking'||SIM.phase==='counter')
+        this.cons('l-green','[+] Running '+s+'s | Methods: '+m+' | '+t+' is under fire');
+      if(SIM.blocked && s%6===0)
+        this.cons('l-red','[!] Many connections refused — target firewall dropping our IP ('+NET.attacker+')');
+    },2000);
+  },
+
+  incoming(){ // counter-attack hits the attacker
+    this.banner('⚠ INCOMING TRAFFIC — '+NET.client+' is flooding this host (SYN/UDP/ICMP). Open Task Manager.');
+    this.cons('l-red','[!!!] INBOUND FLOOD DETECTED from '+NET.client);
+    this.cons('l-red','[!!!] Socket pool exhausted — New-Object TcpClient failing');
+    this.cons('l-red','[!!!] System unresponsive — Ethernet receive saturated');
+  },
+
+  stop(){
+    if(this._stream){clearInterval(this._stream);this._stream=null;}
+    this.cons('l-yellow','[*] Stopping all jobs and cleaning up...');
+    this.cons('l-white','[+] All attack jobs terminated.');
+    SIM.stop();
+  }
+};
+
+/* ===========================================================================
+   9. Server controller (counter-attack authorization)
+   =========================================================================== */
+const SRV = {
+  cd:30, timer:null,
+  prepModal(ip){
+    document.getElementById('s-modal-ip').textContent=ip;
+    document.getElementById('s-modal-type').textContent='SYN_FLOOD / multi-vector at dport=80,443,445';
+    document.getElementById('s-modal-geo').textContent='Public source geolocated — '+GEO.origin.city+' ('+GEO.origin.lat.toFixed(2)+', '+GEO.origin.lon.toFixed(2)+')';
+    document.getElementById('s-modal-fw').textContent='Firewall block: Active (auto-blocked)';
+    renderGeoInto('s-modal-geo-map');
+    updateGeo(true);
+  },
+  openModal(){
+    if(!SIM.pending){ SIM.toast('s','No pending counter-attacks','info'); return; }
+    WM.show('srv');
+    document.getElementById('s-modal').style.display='flex';
+    this.cd=30; this.tickCd();
+    if(this.timer)clearInterval(this.timer);
+    this.timer=setInterval(()=>{ this.cd--; this.tickCd(); if(this.cd<=0)this.deny(); },1000);
+  },
+  tickCd(){ document.getElementById('s-modal-cd').textContent=Math.max(0,this.cd);
+    document.getElementById('s-modal-cd-bar').style.width=(Math.max(0,this.cd)/30*100)+'%'; },
+  closeModal(){ document.getElementById('s-modal').style.display='none';
+    if(this.timer){clearInterval(this.timer);this.timer=null;} },
+  execute(){ this.closeModal(); SIM.startCounter(); },
+  deny(){ this.closeModal(); SIM.pending=false;
+    SIM.blockHistory.unshift({time:SIM.now(),event:'DENY',ip:NET.attacker,type:'OPERATOR',detail:'counter-attack denied'});
+    SIM.toast('s','Counter-attack denied — block remains in place','info'); SIM.renderAll(); }
+};
+
+/* ===========================================================================
+   10. Small chart helpers (canvas, no library)
+   =========================================================================== */
+function fmtNum(n){ n=Math.round(n); if(n>=1e6)return(n/1e6).toFixed(1)+'M'; if(n>=1e3)return(n/1e3).toFixed(1)+'K'; return String(n); }
+
+function drawPps(p,hist){
+  const cv=document.getElementById(p+'-chart-pps'); if(!cv)return;
+  const w=cv.clientWidth||cv.parentElement.clientWidth, h=cv.height=150;
+  cv.width=w; const ctx=cv.getContext('2d'); ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='rgba(110,165,210,0.12)'; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){const y=h/4*i;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  if(!hist.length)return;
+  const max=Math.max(100,...hist); const step=w/Math.max(1,hist.length-1);
+  ctx.beginPath();
+  hist.forEach((v,i)=>{const x=i*step,y=h-(v/max)*(h-6)-3; i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.strokeStyle='#5ba8d9'; ctx.lineWidth=2; ctx.stroke();
+  ctx.lineTo((hist.length-1)*step,h); ctx.lineTo(0,h); ctx.closePath();
+  ctx.fillStyle='rgba(91,168,217,0.10)'; ctx.fill();
+}
+
+let tmUp=[],tmDn=[];
+function pushTmGraph(up,dn){ tmUp.push(up);tmDn.push(dn);
+  if(tmUp.length>60){tmUp.shift();tmDn.shift();}
+  const cv=document.getElementById('tm-canvas'); if(!cv)return;
+  const w=cv.clientWidth||380,h=cv.height=70; cv.width=w; const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='rgba(110,165,210,0.10)';for(let i=0;i<=2;i++){const y=h/2*i;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  const max=Math.max(100,...tmUp,...tmDn),step=w/Math.max(1,tmUp.length-1);
+  const line=(arr,col,fill)=>{ if(!arr.length)return; ctx.beginPath();
+    arr.forEach((v,i)=>{const x=i*step,y=h-(v/max)*(h-4)-2;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+    ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.stroke();
+    ctx.lineTo((arr.length-1)*step,h);ctx.lineTo(0,h);ctx.closePath();ctx.fillStyle=fill;ctx.fill(); };
+  line(tmDn,'#e05a5a','rgba(224,90,90,0.10)');
+  line(tmUp,'#f0a840','rgba(240,168,64,0.10)');
+}
+
+/* ===========================================================================
+   11. Clock + boot
+   =========================================================================== */
+setInterval(()=>{ document.getElementById('clock').textContent=SIM.now(); },1000);
+SIM.renderAll();
+window.addEventListener('resize',()=>{ SIM.renderDash('c');SIM.renderDash('s');SIM.renderTaskMgr(); });
+</script>
+</body>
+</html>
