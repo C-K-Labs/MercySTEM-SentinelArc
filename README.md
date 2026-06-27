@@ -22,20 +22,20 @@ driven from a single browser dashboard.
 ## 1. System at a glance
 
 ```
-                         ┌──────────────────────────────────────────────┐
+                         ┌────────────────────────────────────────────────┐
                          │  HOST machine (host_launcher.py / START_ALL)   │
                          │                                                │
-   live packets ──scapy──▶  Detection Server  (Flask :5000)              │
-                         │   - sniff + classify + MDAFS score            │
-                         │   - firewall block/unblock (netsh)            │
-                         │   - serves sentinelarc.html dashboard         │
-                         │          │ POST /api/ddos                     │
-                         │          ▼                                    │
-                         │   IncidentReporter (ASP.NET :5001)            │
+   live packets ──scapy──▶    Detection Server  (Flask :5000)            │
+                         │   - sniff + classify + MDAFS score             │
+                         │   - firewall block/unblock (netsh)             │
+                         │   - serves sentinelarc.html dashboard          │
+                         │          │ POST /api/ddos                      │
+                         │          ▼                                     │
+                         │   IncidentReporter (ASP.NET :5001)             │
                          │                                                │
                          │   C2 Server (TCP :9999)                        │
-                         │   - UDP beacon :9998  "CYR_HOST|ip|9999|5001" │
-                         │   - broadcast START/STOP/EXIT to nodes        │
+                         │   - UDP beacon :9998  "CYR_HOST|ip|9999|5001"  │
+                         │   - broadcast START/STOP/EXIT to nodes         │
                          └───────────────┬────────────────────────────────┘
                                          │  (same LAN)
                   ┌──────────────────────┼───────────────────────┐
@@ -411,7 +411,7 @@ Mercy University STEM Ready SRI 2026 — Authorized research use only.
   (detection server, MDAFS scoring, firewall integration, ScrubGate, diversion
   agent), the IncidentReporter app, and the operator dashboard (reimplemented).
 - **Collaborative research (SRI 2026 team):** the DDoS counter-attack concept
-  and the overall theoretical framework. [add teamname]
+  and the overall theoretical framework.
 - **Attack-method taxonomy:** referenced from the team's research; reproduced
   only as a safe, no-traffic visualization in `simulator/`.
 - **Third-party components:** Leaflet and CartoDB / OpenStreetMap (threat map),
